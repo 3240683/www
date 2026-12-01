@@ -320,7 +320,83 @@ function renderMembersTab(trip) {
 /* ---------------------------------------------------------
    4. ボタンの動作
 --------------------------------------------------------- */
+function openAddMemberModal(trip) {
+  const root = document.getElementById('modal-root');
+  if (!root) return;
 
+  root.innerHTML = `
+    <div class="modal-overlay" id="am-overlay">
+      <div class="modal">
+        <h2>参加者を追加</h2>
+
+        <div class="field">
+          <label for="am-name">名前 <span style="color:var(--accent)">*</span></label>
+          <input type="text" id="am-name" maxlength="30" placeholder="例）田中 花子">
+        </div>
+
+        <div class="field">
+          <label>この人は運転しますか？</label>
+          <div style="display:flex; gap:20px; margin-top:4px;">
+            <label style="display:flex; align-items:center; gap:6px; font-size:14px;">
+              <input type="radio" name="am-driver" value="yes"> 運転する
+            </label>
+            <label style="display:flex; align-items:center; gap:6px; font-size:14px;">
+              <input type="radio" name="am-driver" value="no" checked> 運転しない
+            </label>
+          </div>
+          <p class="muted" style="margin-top:6px;">
+            ガソリン代を「運転者以外で割り勘」にするときに使います。
+          </p>
+        </div>
+
+        <div class="btn-row">
+          <button class="btn accent" id="am-save" type="button">追加</button>
+          <button class="btn secondary" id="am-cancel" type="button">キャンセル</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('am-cancel').onclick = () => { root.innerHTML = ''; };
+  document.getElementById('am-overlay').addEventListener('click', e => {
+    if (e.target.id === 'am-overlay') root.innerHTML = '';
+  });
+
+  document.getElementById('am-save').onclick = () => {
+    if (!canManageMembers(trip)) {
+      showToast('参加者を追加できるのはオーナーのみです');
+      return;
+    }
+
+    const cleanName = document.getElementById('am-name').value.trim();
+    if (!cleanName) {
+      showToast('名前を入力してください');
+      return;
+    }
+    if (trip.members.some(m => m.name === cleanName)) {
+      showToast('同じ名前の参加者がすでにいます');
+      return;
+    }
+
+    const isDriver =
+      document.querySelector('input[name="am-driver"]:checked').value === 'yes';
+
+    trip.members.push({
+      id: uid('mem'),
+      name: cleanName,
+      owner: false,
+      role: isDriver ? '運転者' : ''   // common.js の「運転者以外で割り勘」はこの値を見る
+    });
+
+    if (typeof saveTrip === 'function') {
+      saveTrip(trip);
+    }
+
+    root.innerHTML = '';
+    rerenderPage();
+    showToast(isDriver ? '参加者（運転者）を追加しました' : '参加者を追加しました');
+  };
+}
 function bindMembersTab(trip) {
 
   ensureMembersData(trip);
