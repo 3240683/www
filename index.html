@@ -241,7 +241,12 @@ function bindTripList() {
   document.querySelectorAll('.btn-delete-trip').forEach(el => {
     el.onclick = e => {
       e.stopPropagation();
-      if (confirm('この旅行を削除しますか？')) {
+      const target = state.trips.find(t => t.id === el.dataset.id);
+      const shared = target && target.members.some(m => m.uid && m.id !== currentMemberId(target));
+      const mine = target && isOwner(target, currentMemberId(target));
+      const text = !shared ? 'この旅行を削除しますか？'
+        : (mine ? 'この旅行を削除しますか？\n\n共有している参加者全員から、この旅行が見えなくなります。' : 'この旅行から抜けますか？\n\nこの端末から旅行が消えます（ほかの参加者には残ります）。');
+      if (confirm(text)) {
         state.trips = state.trips.filter(t => t.id !== el.dataset.id);
         saveState();
         render();
@@ -292,10 +297,9 @@ function openTripFormModal(tripId) {
             <input type="date" id="tf-start" value="${trip?.startDate || ''}">
           </div>
           <div class="field">
-              <label>終了日 *</label>
-              <input type="date" id="tf-end" value="${trip?.endDate || ''}">
-              <small class="muted">開始日の翌日以降を選択してください。</small>
-         </div>
+            <label>終了日 *</label>
+            <input type="date" id="tf-end" value="${trip?.endDate || ''}">
+          </div>
         </div>
 
         <h3>交通費の計算</h3>
@@ -352,44 +356,7 @@ function openTripFormModal(tripId) {
 
   const $ = id => document.getElementById(id);
   $('tf-method').value = old.method || 'train';
-　  // 開始日の翌日を取得する
-  function getNextDay(dateString) {
-    if (!dateString) return '';
 
-    const [year, month, day] = dateString.split('-').map(Number);
-    const date = new Date(year, month - 1, day + 1);
-
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, '0');
-    const d = String(date.getDate()).padStart(2, '0');
-
-    return `${y}-${m}-${d}`;
-  }
-
-  // 終了日の選択可能範囲を設定する
-  function updateEndDateLimit() {
-    const startDate = $('tf-start').value;
-    const endInput = $('tf-end');
-
-    if (!startDate) {
-      endInput.removeAttribute('min');
-      return;
-    }
-
-    const minEndDate = getNextDay(startDate);
-    endInput.min = minEndDate;
-
-    // 開始日を変更して終了日が条件に合わなくなった場合はリセット
-    if (endInput.value && endInput.value < minEndDate) {
-      endInput.value = '';
-    }
-  }
-
-  // 開始日が変更されたときに終了日の制限を更新
-  $('tf-start').addEventListener('change', updateEndDateLimit);
-
-  // モーダルを開いたときにも制限を適用
-  updateEndDateLimit();
   function updateCost() {
     const fare = Math.max(0, Number($('tf-fare').value) || 0);
     const people = Math.max(1, Number($('tf-people').value) || 1);
@@ -516,8 +483,8 @@ function openTripFormModal(tripId) {
         showToast('必須項目をすべて入力してください');
         return;
       }
-      if (endDate <= startDate) {
-        showToast('終了日は開始日の翌日以降に設定してください');
+      if (endDate < startDate) {
+        showToast('終了日は開始日以降にしてください');
         return;
       }
       if (fareText.trim() === '' || !Number.isFinite(fare) || fare < 0) {
@@ -597,6 +564,46 @@ function openTripFormModal(tripId) {
 }
 
 
+/* ---- 招待リンクからの参加（?join=トークン） ---- */
+function handleJoinLink(token) {
+  if (!token) return;
+  const clearParam = () => { try { history.replaceState(null, '', location.pathname); } catch (_) {} };
+  const box = document.createElement('div');
+  box.id = 'join-box';
+  box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
+  document.body.appendChild(box);
+  const draw = (html, btns) => {
+    box.innerHTML = `<div class="card" style="max-width:420px;width:100%;"><div class="section-title"><h2>旅行への招待</h2></div>${html}<div class="btn-row" id="join-btns"></div></div>`;
+    const row = box.querySelector('#join-btns');
+    (btns || []).forEach(([label, cls, fn]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + cls; b.textContent = label; b.onclick = fn; row.appendChild(b); });
+  };
+  const close = () => { box.remove(); clearParam(); };
+  const run = async () => {
+    draw('<p class="muted">参加しています…</p>');
+    try {
+      const id = await Cloud.joinByToken(token);
+      clearParam();
+      draw('<p>旅行に参加しました。</p>', [['旅行を開く', 'accent', () => { state.currentTripId = id; saveState(); location.href = 'estimate.html?trip=' + encodeURIComponent(id); }], ['一覧へ', 'secondary', close]]);
+    } catch (e) {
+      console.error(e);
+      draw(`<p>${escapeHtml(Cloud.explainError(e))}</p>`, [['閉じる', 'secondary', close]]);
+    }
+  };
+  const step = () => {
+    if (typeof Cloud === 'undefined' || !Cloud.configured()) { draw('<p>このサイトでは共有機能が設定されていません。</p>', [['閉じる', 'secondary', close]]); return; }
+    if (!state.profile) { draw('<p>先に、トップ画面で名前などのプロフィールを登録してください。登録後、もう一度この招待リンクを開いてください。</p>', [['閉じる', 'secondary', () => { box.remove(); }]]); return; }
+    if (!Cloud.ready) { draw('<p class="muted">ログイン状態を確認しています…</p>'); return; }
+    if (!Cloud.user) {
+      draw('<p>招待された旅行に参加するには、Google でログインしてください。</p>', [['Google でログイン', 'accent', () => Cloud.signInWithGoogle()], ['キャンセル', 'ghost', close]]);
+      return;
+    }
+    if (!step.started) { step.started = true; run(); }
+  };
+  Cloud.start(() => { step(); });
+  step();
+}
+
+
 /* ---- 起動処理 ---- */
 (async function boot() {
   await loadState();
@@ -609,6 +616,7 @@ function openTripFormModal(tripId) {
   }
 
   render();
+  handleJoinLink(params.get('join'));
 
   // 追加: クラウド同期の開始（メールのリンクから戻ってきた場合のログイン完了・ログイン状態の復元）
   if (typeof Cloud !== 'undefined') {

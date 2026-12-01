@@ -41,7 +41,8 @@ let state = {
   trips: [],                 // Trip[]
   currentTripId: null,
   roundingRotation: {},       // tripId -> last index used for rotation method
-  deletedTrips: {}            // 追加: 削除した旅行ID -> 削除した時刻（クラウド同期で「削除済み」を伝えるため）
+  deletedTrips: {},           // 追加: 削除した旅行ID -> 削除した時刻（クラウド同期で「削除済み」を伝えるため）
+  myMemberByTrip: {}          // 追加: 旅行ID -> この端末の持ち主の参加者ID（招待で参加した旅行で「自分」を判別する）
 };
 
 let __hashes = {};            // 追加: 旅行ID -> 読み込み時点の内容のハッシュ（変更を検出して更新日時を付けるため）
@@ -69,6 +70,7 @@ async function saveState(){
       trips: state.trips,
       currentTripId: state.currentTripId,
       deletedTrips: state.deletedTrips,
+      myMemberByTrip: state.myMemberByTrip,
       knownTripIds: [...ids],
     }));
     if(typeof window.__afterSave === 'function') window.__afterSave();     // クラウド同期（cloud.js）が使う
@@ -88,6 +90,7 @@ async function loadState(){
       state.currentTripId = data.currentTripId || null;
       state.trips.forEach(normalizeTrip);      // 追加: 古い形式のデータでも動くように不足項目を補う
       state.deletedTrips = (data.deletedTrips && typeof data.deletedTrips === 'object') ? data.deletedTrips : {};
+      state.myMemberByTrip = (data.myMemberByTrip && typeof data.myMemberByTrip === 'object') ? data.myMemberByTrip : {};
       __knownIds = new Set(Array.isArray(data.knownTripIds) ? data.knownTripIds : state.trips.map(t=>t.id));
     }
   }catch(e){
@@ -144,6 +147,18 @@ function currentTrip(){ return findTrip(state.currentTripId); }
 function memberName(trip, userId){
   const m = trip.members.find(m=>m.id===userId);
   return m ? m.name : '（不明）';
+}
+// 追加: この旅行での「自分」の参加者ID。招待で参加した旅行では、参加者に記録した uid（Google アカウント）で判別する
+function currentMemberId(trip){
+  if(!trip) return state.currentUserId;
+  const members = trip.members || [];
+  const mapped = state.myMemberByTrip && state.myMemberByTrip[trip.id];
+  if(mapped && members.some(m=>m.id===mapped)) return mapped;
+  const cu = window.__cloudUid;
+  if(cu){ const byUid = members.find(m=>m.uid===cu); if(byUid) return byUid.id; }
+  const mine = members.find(m=>m.id===state.currentUserId);
+  if(mine && (!mine.uid || !cu || mine.uid===cu)) return mine.id;
+  return null;     // 自分ではない人の参加者IDと重なっている（他人が作った旅行を共有された場合）
 }
 function isOwner(trip, userId){
   const m = trip.members.find(m=>m.id===userId);
@@ -584,6 +599,36 @@ async function initTripPage(pageKey, renderFn, bindFn){
   if(runTimeNotifications(trip)) await saveState();     // 追加: 日付などの条件で出す通知（入力リマインダー・支払い期限）
   __page = { key: pageKey, render: renderFn, bind: bindFn };
   renderTripPage();
+  startCloudOnTripPage();
+}
+
+// 追加: 旅行ページでもクラウド同期を動かし、他の参加者の更新を反映する
+function startCloudOnTripPage(){
+  const go = ()=>{
+    if(typeof Cloud === 'undefined') return;
+    Cloud.onApplied((kind, id)=>{
+      if(kind === 'removed' || kind === 'deleted'){
+        if(id === state.currentTripId){ alert('この旅行は削除されたか、共有から外されました。旅行一覧に戻ります。'); location.href = 'index.html'; }
+        return;
+      }
+      if(id !== state.currentTripId) return;
+      const a = document.activeElement;
+      const typing = (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || document.querySelector('.modal-backdrop, .modal, dialog[open]');
+      if(typing){ showUpdateBanner(); } else { renderTripPage(); showToast('他の参加者の更新を反映しました'); }
+    });
+    Cloud.start(()=>{});
+  };
+  if(typeof Cloud !== 'undefined') return go();
+  const sc = document.createElement('script'); sc.src = 'cloud.js'; sc.onload = go; document.head.appendChild(sc);
+}
+function showUpdateBanner(){
+  if(document.getElementById('update-banner')) return;
+  const b = document.createElement('div');
+  b.id = 'update-banner';
+  b.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#2b2b2b;color:#fff;padding:10px 14px;border-radius:10px;z-index:9999;font-size:14px;';
+  b.innerHTML = '他の参加者が更新しました <button type="button" style="margin-left:8px;">今すぐ表示</button>';
+  b.querySelector('button').onclick = ()=>{ b.remove(); renderTripPage(); };
+  document.body.appendChild(b);
 }
  
 // 状態を保存したうえで、現在のページを再描画する（保存系の操作の後に呼ぶ）
@@ -736,7 +781,7 @@ function pushTripNotification(trip, type, message, opts){
   if(opts.key && trip.notificationHistory.some(n=> n.key === opts.key)) return false;     // 同じ通知は重ねて出さない
   const item = {
     id: 'notification_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-    type, message, senderId: state.currentUserId, recipientId: null, createdAt: new Date().toISOString()
+    type, message, senderId: currentMemberId(trip) || state.currentUserId, recipientId: null, createdAt: new Date().toISOString()
   };
   if(opts.key) item.key = opts.key;
   trip.notificationHistory.unshift(item);

@@ -17,6 +17,33 @@
 /* =========================================================
    settlement.html: 3.6 精算画面 + 4.6 最小送金
 ========================================================= */
+// 追加: 精算結果をLINEなどに貼れる文章にする（実費・参加者から最新の内容を計算する）
+function buildSettlementText(trip){
+  const { balances, paid, shareMap, totalActual } = computeBalances(trip);
+  const L = [];
+  L.push(`【${trip.title || '旅行'}の精算】`);
+  if(trip.startDate || trip.endDate) L.push(`${trip.startDate || '?'} 〜 ${trip.endDate || '?'}`);
+  L.push(`実費合計：${yen(totalActual)}`);
+  L.push('');
+  L.push('■ 一人あたり');
+  trip.members.forEach(m=>{
+    const bal = balances[m.id] || 0;
+    L.push(`${m.name}：立替 ${yen(paid[m.id]||0)} ／ 負担 ${yen(shareMap[m.id]||0)} ／ ${bal>=0 ? '受け取り '+yen(bal) : '支払い '+yen(-bal)}`);
+  });
+  L.push('');
+  const open = computeOpenTransfers(trip);
+  const done = (trip.settlements || []).filter(isSettlementDone);
+  L.push('■ 送金');
+  if(open.length) open.forEach(t=> L.push(`${memberName(trip, t.payer)} → ${memberName(trip, t.receiver)}：${yen(t.amount)}`));
+  else L.push('送金は必要ありません');
+  if(done.length){
+    L.push('');
+    L.push('■ 清算済み');
+    done.forEach(t=> L.push(`${memberName(trip, t.payer)} → ${memberName(trip, t.receiver)}：${yen(t.amount)}`));
+  }
+  return L.join('\n');
+}
+
 function renderSettlementTab(trip){
   const totalEstimate = ESTIMATE_CATEGORIES.reduce((s,[k])=> s + (Number(trip.estimate[k])||0), 0);
   const { balances, paid, shareMap, totalActual, perExpense } = computeBalances(trip);
@@ -94,9 +121,15 @@ function renderSettlementTab(trip){
     <div class="section-title"><h2>精算結果（送金回数が最小になるよう計算）</h2></div>
     ${stale ? '<div class="flow-note" style="border-left-color:var(--accent);margin-bottom:12px;">⚠ 実費や参加者が変更されたため、下の精算結果は最新ではありません。「最小送金で精算を計算」を押して計算し直してください。</div>' : ''}
     ${trip.settlements.length ? transferRows : '<p class="muted">「最小送金で精算を計算」を押すと結果が表示されます。</p>'}
+    <div class="btn-row"><button class="btn secondary" id="btn-copy-settlement" type="button">精算結果を文章でコピー</button></div>
   </div>`;
 }
 function bindSettlementTab(trip){
+  document.getElementById('btn-copy-settlement').onclick = async ()=>{
+    const text = buildSettlementText(trip);
+    try{ await navigator.clipboard.writeText(text); showToast('精算結果をコピーしました。LINEなどに貼り付けられます'); }
+    catch(e){ prompt('精算結果をコピーしてください', text); }
+  };
   document.getElementById('btn-calc-settlement').onclick = ()=>{
     ensureSettlements(trip);
     // 追加: 精算の通知（同じ結果を何度計算しても、通知は1回だけ）
