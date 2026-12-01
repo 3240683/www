@@ -1,4 +1,3 @@
-```html
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -16,163 +15,138 @@
 <div class="toast" id="toast"></div>
 
 <script src="common.js"></script>
+<script src="firebase-config.js"></script>
+<script src="cloud.js"></script>
 
 <script>
-
 /* =========================================================
    invite.html
-   招待URL発行・参加者追加・招待URLからの参加
+   Firebaseを使った招待URL発行・参加者管理
 ========================================================= */
 
-
-/* 1. データ初期化 */
-
-function ensureInviteData(trip) {
-  if (!Array.isArray(trip.members)) {
-    trip.members = [];
-  }
-
-  if (!trip.invite) {
-    trip.invite = null;
-  }
+function inviteOwner(trip) {
+  return isOwner(trip, currentMemberId(trip));
 }
 
-
-/* 2. トークン作成 */
-
-function makeInviteToken() {
-  if (window.crypto && crypto.randomUUID) {
-    return crypto.randomUUID().replace(/-/g, '');
-  }
-
-  if (window.crypto && crypto.getRandomValues) {
-    return Array.from(
-      crypto.getRandomValues(new Uint8Array(24))
-    ).map(n => n.toString(16).padStart(2, '0')).join('');
-  }
-
-  return uid('invite') + Date.now().toString(36);
+function inviteExpiryText(invite) {
+  if (!invite || !invite.expiresAt) return '不明';
+  return new Date(invite.expiresAt).toLocaleString('ja-JP');
 }
 
-
-/* 3. 招待トークン取得 */
-
-function getInviteToken() {
-  return new URLSearchParams(location.search).get('join');
-}
-
-
-/* 4. 招待の有効性確認 */
-
-function isInviteValid(trip, token) {
-  const invite = trip.invite;
-
-  if (!invite || !token) return false;
-  if (invite.token !== token) return false;
-
-  const expiry = new Date(invite.expiry + 'T23:59:59');
-
-  if (Number.isNaN(expiry.getTime())) return false;
-  if (expiry < new Date()) return false;
-  if (Number(invite.remaining) <= 0) return false;
-
-  return true;
-}
-
-
-/* 5. 参加者一覧 */
-
+/* 参加者一覧 */
 function renderInviteMembers(trip) {
-  if (!trip.members.length) {
+  const members = Array.isArray(trip.members) ? trip.members : [];
+
+  if (!members.length) {
     return '<p class="muted">参加者はいません。</p>';
   }
 
-  return trip.members.map((m, i) => `
-    <div style="
-      display:flex;
-      justify-content:space-between;
-      align-items:center;
-      padding:12px 0;
-      border-bottom:1px solid #eee;
-    ">
-      <span>
-        ${escapeHtml(m.name)}
-        ${m.owner ? '<span class="badge-owner">オーナー</span>' : ''}
-      </span>
+  const owner = inviteOwner(trip);
 
-      ${
-        isOwner(trip, state.currentUserId) && !m.owner
-        ? `<button class="btn ghost"
-             type="button"
-             data-remove="${i}">削除</button>`
-        : ''
-      }
-    </div>
-  `).join('');
-}
-
-
-/* 6. 画面表示 */
-
-function renderInviteTab(trip) {
-  ensureInviteData(trip);
-
-  const token = getInviteToken();
-
-  /* 招待URLから開いた場合 */
-
-  if (token) {
-    if (!isInviteValid(trip, token)) {
-      return `
-        <div class="card">
-          <div class="section-title">
-            <h2>招待URLエラー</h2>
-          </div>
-          <p class="muted">
-            招待URLが無効か、有効期限が切れています。
-            招待した人に新しいURLを確認してください。
-          </p>
-        </div>
-      `;
-    }
+  return members.map(member => {
+    const isTripOwner = !!member.owner;
+    const canRemove = owner && !isTripOwner;
 
     return `
-      <div class="card">
-        <div class="section-title">
-          <h2>旅行に参加</h2>
-        </div>
+      <div style="
+        display:flex;
+        justify-content:space-between;
+        align-items:center;
+        gap:10px;
+        padding:12px 0;
+        border-bottom:1px solid #eee;
+      ">
+        <span>
+          ${escapeHtml(member.name || '名前未設定')}
+          ${isTripOwner ? '<span class="badge-owner">オーナー</span>' : ''}
+        </span>
 
-        <p class="muted">
-          参加者名を入力してください。
-        </p>
+        ${
+          canRemove
+          ? `<button
+               class="btn ghost"
+               type="button"
+               data-remove-member="${escapeHtml(member.id)}">
+               削除
+             </button>`
+          : ''
+        }
+      </div>
+    `;
+  }).join('');
+}
 
-        <form id="join-form">
-          <div class="field">
-            <label for="join-name">名前</label>
-            <input
-              id="join-name"
-              type="text"
-              maxlength="30"
-              placeholder="名前を入力してください"
-              required
-            >
-          </div>
+/* 招待画面 */
+function renderInviteTab(trip) {
+  if (!Array.isArray(trip.members)) trip.members = [];
 
-          <div class="btn-row">
-            <button class="btn accent" type="submit">
-              旅行に参加する
-            </button>
-          </div>
-        </form>
+  const owner = inviteOwner(trip);
+  const invite = trip.shareInvite || null;
+  const loggedIn = !!Cloud.user;
+
+  let inviteContent = '';
+
+  if (!loggedIn) {
+    inviteContent = `
+      <p class="muted">
+        招待URLを発行するには、Googleアカウントでログインしてください。
+      </p>
+    `;
+  } else if (!owner) {
+    inviteContent = `
+      <p class="muted">
+        招待URLの発行・無効化はオーナーのみ行えます。
+      </p>
+    `;
+  } else if (invite && invite.token) {
+    const url = Cloud.inviteUrl
+      ? Cloud.inviteUrl(invite.token)
+      : location.origin + location.pathname.replace(/[^/]*$/, '') +
+        'index.html?join=' + encodeURIComponent(invite.token);
+
+    inviteContent = `
+      <p class="muted">発行済みの招待URL</p>
+
+      <div class="invite-box"
+           id="invite-url"
+           style="overflow-wrap:anywhere;">
+        ${escapeHtml(url)}
+      </div>
+
+      <p class="muted">
+        有効期限：${escapeHtml(inviteExpiryText(invite))}
+      </p>
+
+      <div class="btn-row">
+        <button class="btn secondary"
+                id="btn-copy-invite"
+                type="button">
+          URLをコピー
+        </button>
+
+        <button class="btn ghost"
+                id="btn-revoke-invite"
+                type="button">
+          招待URLを無効にする
+        </button>
+      </div>
+    `;
+  } else {
+    inviteContent = `
+      <p class="muted">
+        招待URLを発行して、旅行に参加する人へ共有できます。
+        URLの有効期限は発行から7日間です。
+      </p>
+
+      <div class="btn-row">
+        <button class="btn accent"
+                id="btn-create-invite"
+                type="button">
+          招待URLを発行
+        </button>
       </div>
     `;
   }
-
-
-  /* 通常の招待画面 */
-
-  const invite = trip.invite;
-  const owner = isOwner(trip, state.currentUserId);
 
   return `
     <div class="card">
@@ -180,58 +154,9 @@ function renderInviteTab(trip) {
         <h2>招待</h2>
       </div>
 
-      ${
-        invite
-        ? `
-          <p class="muted">発行済みの招待URL</p>
+      ${inviteContent}
 
-          <div class="invite-box"
-               style="overflow-wrap:anywhere;">
-            ${escapeHtml(invite.url)}
-          </div>
-
-          <p class="muted">
-            有効期限：${escapeHtml(invite.expiry)}
-            <br>
-            残り利用回数：${Number(invite.remaining)}回
-          </p>
-
-          <div class="btn-row">
-            <button class="btn secondary"
-                    id="btn-copy"
-                    type="button">
-              コピー
-            </button>
-
-            ${
-              owner
-              ? `<button class="btn ghost"
-                         id="btn-reissue"
-                         type="button">
-                   URLを再発行
-                 </button>`
-              : ''
-            }
-          </div>
-        `
-        : `
-          <p class="muted">
-            招待URLを発行して参加者に共有できます。
-          </p>
-
-          ${
-            owner
-            ? `<div class="btn-row">
-                 <button class="btn accent"
-                         id="btn-issue"
-                         type="button">
-                   URL発行
-                 </button>
-               </div>`
-            : '<p class="muted">URLの発行はオーナーのみ可能です。</p>'
-          }
-        `
-      }
+      <p class="muted" id="invite-status" aria-live="polite"></p>
     </div>
 
     <div class="card">
@@ -245,170 +170,174 @@ function renderInviteTab(trip) {
 
       ${renderInviteMembers(trip)}
     </div>
+
+    <div class="card" id="invite-cloud-slot">
+      ${Cloud.renderCard()}
+    </div>
   `;
 }
 
-
-/* 7. イベント処理 */
-
+/* イベント処理 */
 function bindInviteTab(trip) {
-  ensureInviteData(trip);
+  if (!Array.isArray(trip.members)) trip.members = [];
 
-  const token = getInviteToken();
-
-
-  /* 招待URLから参加 */
-
-  const joinForm = document.getElementById('join-form');
-
-  if (joinForm) {
-    joinForm.onsubmit = function(e) {
-      e.preventDefault();
-
-      const name = document.getElementById('join-name')
-        .value.trim();
-
-      if (!name) {
-        showToast('名前を入力してください');
-        return;
-      }
-
-      if (!isInviteValid(trip, token)) {
-        showToast('招待URLが無効です');
-        return;
-      }
-
-      const exists = trip.members.some(m => m.name === name);
-
-      if (exists) {
-        showToast('同じ名前の参加者がすでにいます');
-        return;
-      }
-
-      /* membersに直接追加 */
-
-      const newMember = {
-        id: uid('mem'),
-        name: name,
-        owner: false
-      };
-
-      trip.members.push(newMember);
-
-      trip.invite.remaining--;
-
-      /* joinパラメータだけ削除する */
-
-      const nextURL = new URL(location.href);
-      nextURL.searchParams.delete('join');
-
-      history.replaceState({}, '', nextURL.pathname + nextURL.search);
-
-      rerenderPage();
-
-      showToast('参加者を追加しました');
-    };
-
-    return;
-  }
-
-
-  /* オーナー確認 */
-
-  const owner = isOwner(trip, state.currentUserId);
-
+  const status = document.getElementById('invite-status');
+  const say = message => {
+    if (status) status.textContent = message;
+  };
 
   /* 招待URL発行 */
+  const createBtn = document.getElementById('btn-create-invite');
 
-  const issueBtn = document.getElementById('btn-issue');
-
-  if (issueBtn) {
-    issueBtn.onclick = function() {
-      if (!isOwner(trip, state.currentUserId)) {
+  if (createBtn) {
+    createBtn.onclick = async () => {
+      if (!inviteOwner(trip)) {
         showToast('オーナーのみ発行できます');
         return;
       }
 
-      const token = makeInviteToken();
+      if (!Cloud.user) {
+        showToast('先にGoogleでログインしてください');
+        return;
+      }
 
-      const expiry = new Date(
-        Date.now() + 7 * 24 * 60 * 60 * 1000
-      ).toISOString().slice(0, 10);
+      createBtn.disabled = true;
+      say('招待URLを発行しています…');
 
-      const inviteURL = new URL(location.href);
-
-      inviteURL.searchParams.set('join', token);
-
-      trip.invite = {
-        token: token,
-        url: inviteURL.href,
-        expiry: expiry,
-        remaining: 5
-      };
-
-      rerenderPage();
-      showToast('招待URLを発行しました');
-    };
-  }
-
-
-  /* URL再発行 */
-
-  const reissueBtn = document.getElementById('btn-reissue');
-
-  if (reissueBtn) {
-    reissueBtn.onclick = function() {
-      if (!isOwner(trip, state.currentUserId)) return;
-
-      if (!confirm('古い招待URLを無効にしますか？')) return;
-
-      trip.invite = null;
-
-      rerenderPage();
-      showToast('古い招待URLを無効にしました');
-    };
-  }
-
-
-  /* URLコピー */
-
-  const copyBtn = document.getElementById('btn-copy');
-
-  if (copyBtn) {
-    copyBtn.onclick = async function() {
       try {
-        await navigator.clipboard.writeText(trip.invite.url);
-        showToast('URLをコピーしました');
-      } catch (e) {
-        prompt('招待URLをコピーしてください', trip.invite.url);
+        await Cloud.createInvite(trip, 7);
+        await saveState();
+
+        renderTripPage();
+        showToast('招待URLを発行しました');
+      } catch (error) {
+        console.error('招待URL発行エラー:', error);
+        say(Cloud.explainError(error));
+        createBtn.disabled = false;
       }
     };
   }
 
+  /* 招待URLコピー */
+  const copyBtn = document.getElementById('btn-copy-invite');
+
+  if (copyBtn) {
+    copyBtn.onclick = async () => {
+      const invite = trip.shareInvite;
+
+      if (!invite || !invite.token) {
+        showToast('招待URLがありません');
+        return;
+      }
+
+      const url = Cloud.inviteUrl
+        ? Cloud.inviteUrl(invite.token)
+        : location.origin + location.pathname.replace(/[^/]*$/, '') +
+          'index.html?join=' + encodeURIComponent(invite.token);
+
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast('招待URLをコピーしました');
+      } catch (error) {
+        prompt('招待URLをコピーしてください', url);
+      }
+    };
+  }
+
+  /* 招待URL無効化 */
+  const revokeBtn = document.getElementById('btn-revoke-invite');
+
+  if (revokeBtn) {
+    revokeBtn.onclick = async () => {
+      if (!inviteOwner(trip)) {
+        showToast('オーナーのみ操作できます');
+        return;
+      }
+
+      if (!confirm('この招待URLを無効にしますか？')) return;
+
+      revokeBtn.disabled = true;
+
+      try {
+        await Cloud.revokeInvite(trip);
+        await saveState();
+        renderTripPage();
+        showToast('招待URLを無効にしました');
+      } catch (error) {
+        console.error('招待URL無効化エラー:', error);
+        say(Cloud.explainError(error));
+        revokeBtn.disabled = false;
+      }
+    };
+  }
 
   /* 参加者削除 */
-
-  document.querySelectorAll('[data-remove]').forEach(btn => {
-    btn.onclick = function() {
-      if (!isOwner(trip, state.currentUserId)) {
+  document.querySelectorAll('[data-remove-member]').forEach(button => {
+    button.onclick = async () => {
+      if (!inviteOwner(trip)) {
         showToast('オーナーのみ削除できます');
         return;
       }
 
-      const index = Number(btn.dataset.remove);
-      const member = trip.members[index];
+      const memberId = button.dataset.removeMember;
+      const member = trip.members.find(m => m.id === memberId);
 
-      if (!member || member.owner) return;
+      if (!member || member.owner) {
+        showToast('オーナーは削除できません');
+        return;
+      }
 
-      if (!confirm(member.name + 'さんを削除しますか？')) return;
+      if (!confirm(member.name + 'さんを旅行から削除しますか？')) {
+        return;
+      }
 
-      trip.members.splice(index, 1);
+      button.disabled = true;
 
-      rerenderPage();
-      showToast('参加者を削除しました');
+      try {
+        if (member.uid && Cloud.user) {
+          await Cloud.removeMember(trip, member);
+        }
+
+        trip.members = trip.members.filter(m => m.id !== memberId);
+
+        /* 削除した参加者の個別設定なども必要に応じて整理 */
+        if (state.myMemberByTrip) {
+          delete state.myMemberByTrip[trip.id];
+        }
+
+        await saveState();
+        renderTripPage();
+        showToast('参加者を削除しました');
+      } catch (error) {
+        console.error('参加者削除エラー:', error);
+        say(Cloud.explainError(error));
+        button.disabled = false;
+      }
     };
   });
 
+  /* クラウドカード */
+  Cloud.bindCard();
+
+  /* ログイン状態・同期状態が変わったら画面を更新 */
+  if (!window.__inviteCloudListenerAdded) {
+    window.__inviteCloudListenerAdded = true;
+
+    Cloud.onChange(() => {
+      const slot = document.getElementById('invite-cloud-slot');
+
+      if (slot) {
+        slot.innerHTML = Cloud.renderCard();
+        Cloud.bindCard();
+      }
+
+      if (typeof __page !== 'undefined' &&
+          __page.key === 'invite.html' &&
+          !document.querySelector('#btn-create-invite:disabled')) {
+        renderTripPage();
+      }
+    });
+  }
 }
 
 initTripPage('invite.html', renderInviteTab, bindInviteTab);

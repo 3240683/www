@@ -567,39 +567,154 @@ function openTripFormModal(tripId) {
 /* ---- 招待リンクからの参加（?join=トークン） ---- */
 function handleJoinLink(token) {
   if (!token) return;
-  const clearParam = () => { try { history.replaceState(null, '', location.pathname); } catch (_) {} };
+
+  const clearParam = () => {
+    try {
+      history.replaceState(null, '', location.pathname);
+    } catch (_) {}
+  };
+
   const box = document.createElement('div');
   box.id = 'join-box';
-  box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
+  box.style.cssText =
+    'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;' +
+    'display:flex;align-items:center;justify-content:center;padding:16px;';
+
   document.body.appendChild(box);
+
   const draw = (html, btns) => {
-    box.innerHTML = `<div class="card" style="max-width:420px;width:100%;"><div class="section-title"><h2>旅行への招待</h2></div>${html}<div class="btn-row" id="join-btns"></div></div>`;
+    box.innerHTML = `
+      <div class="card" style="max-width:420px;width:100%;">
+        <div class="section-title">
+          <h2>旅行への招待</h2>
+        </div>
+        ${html}
+        <div class="btn-row" id="join-btns"></div>
+      </div>
+    `;
+
     const row = box.querySelector('#join-btns');
-    (btns || []).forEach(([label, cls, fn]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + cls; b.textContent = label; b.onclick = fn; row.appendChild(b); });
+
+    (btns || []).forEach(([label, cls, fn]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn ' + cls;
+      button.textContent = label;
+      button.onclick = fn;
+      row.appendChild(button);
+    });
   };
-  const close = () => { box.remove(); clearParam(); };
+
+  const close = () => {
+    box.remove();
+    clearParam();
+  };
+
+  let joining = false;
+
   const run = async () => {
-    draw('<p class="muted">参加しています…</p>');
+    if (joining) return;
+    joining = true;
+
+    draw('<p class="muted">旅行に参加しています…</p>');
+
     try {
+      if (!Cloud.user) {
+        throw new Error('Googleアカウントでログインしてください');
+      }
+
+      /*
+       * プロフィールがない端末では、
+       * Googleアカウントの表示名を仮のプロフィール名にする
+       */
+      if (!state.profile) {
+        state.profile = {
+          name: Cloud.user.displayName || 'ゲスト',
+          age: '',
+          license: false,
+          drink: false,
+          smoke: false
+        };
+
+        await saveState();
+      }
+
+      /*
+       * ログイン直後の同期が終わってから招待参加を実行する
+       */
+      await Cloud.syncNow();
+
       const id = await Cloud.joinByToken(token);
+
       clearParam();
-      draw('<p>旅行に参加しました。</p>', [['旅行を開く', 'accent', () => { state.currentTripId = id; saveState(); location.href = 'estimate.html?trip=' + encodeURIComponent(id); }], ['一覧へ', 'secondary', close]]);
-    } catch (e) {
-      console.error(e);
-      draw(`<p>${escapeHtml(Cloud.explainError(e))}</p>`, [['閉じる', 'secondary', close]]);
+
+      draw(
+        '<p>旅行に参加しました。参加者一覧にも自動で登録されます。</p>',
+        [
+          [
+            '旅行を開く',
+            'accent',
+            () => {
+              state.currentTripId = id;
+              saveState();
+              location.href = 'estimate.html?trip=' + encodeURIComponent(id);
+            }
+          ],
+          ['一覧へ', 'secondary', close]
+        ]
+      );
+
+    } catch (error) {
+      console.error('招待参加エラー:', error);
+
+      const message = Cloud.explainError
+        ? Cloud.explainError(error)
+        : (error.message || '参加できませんでした');
+
+      draw(
+        '<p>' + escapeHtml(message) + '</p>',
+        [['閉じる', 'secondary', close]]
+      );
+
+    } finally {
+      joining = false;
     }
   };
+
   const step = () => {
-    if (typeof Cloud === 'undefined' || !Cloud.configured()) { draw('<p>このサイトでは共有機能が設定されていません。</p>', [['閉じる', 'secondary', close]]); return; }
-    if (!state.profile) { draw('<p>先に、トップ画面で名前などのプロフィールを登録してください。登録後、もう一度この招待リンクを開いてください。</p>', [['閉じる', 'secondary', () => { box.remove(); }]]); return; }
-    if (!Cloud.ready) { draw('<p class="muted">ログイン状態を確認しています…</p>'); return; }
-    if (!Cloud.user) {
-      draw('<p>招待された旅行に参加するには、Google でログインしてください。</p>', [['Google でログイン', 'accent', () => Cloud.signInWithGoogle()], ['キャンセル', 'ghost', close]]);
+    if (typeof Cloud === 'undefined' || !Cloud.configured()) {
+      draw(
+        '<p>このサイトではクラウド共有機能が設定されていません。</p>',
+        [['閉じる', 'secondary', close]]
+      );
       return;
     }
-    if (!step.started) { step.started = true; run(); }
+
+    if (!Cloud.ready) {
+      draw('<p class="muted">ログイン状態を確認しています…</p>');
+      return;
+    }
+
+    if (!Cloud.user) {
+      draw(
+        '<p>招待された旅行に参加するには、Googleアカウントでログインしてください。</p>',
+        [
+          ['Googleでログイン', 'accent', () => Cloud.signInWithGoogle()],
+          ['キャンセル', 'ghost', close]
+        ]
+      );
+      return;
+    }
+
+    if (!joining) {
+      run();
+    }
   };
-  Cloud.start(() => { step(); });
+
+  Cloud.start(() => {
+    if (box.isConnected && !joining) step();
+  });
+
   step();
 }
 

@@ -603,23 +603,64 @@ async function initTripPage(pageKey, renderFn, bindFn){
 }
 
 // 追加: 旅行ページでもクラウド同期を動かし、他の参加者の更新を反映する
-function startCloudOnTripPage(){
-  const go = ()=>{
-    if(typeof Cloud === 'undefined') return;
-    Cloud.onApplied((kind, id)=>{
-      if(kind === 'removed' || kind === 'deleted'){
-        if(id === state.currentTripId){ alert('この旅行は削除されたか、共有から外されました。旅行一覧に戻ります。'); location.href = 'index.html'; }
+function startCloudOnTripPage() {
+  const go = () => {
+    if (typeof Cloud === 'undefined') return;
+
+    Cloud.onApplied((kind, id) => {
+      if (kind === 'removed' || kind === 'deleted') {
+        if (id === state.currentTripId) {
+          alert('この旅行は削除されたか、共有から外されました。旅行一覧に戻ります。');
+          location.href = 'index.html';
+        }
         return;
       }
-      if(id !== state.currentTripId) return;
-      const a = document.activeElement;
-      const typing = (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || document.querySelector('.modal-backdrop, .modal, dialog[open]');
-      if(typing){ showUpdateBanner(); } else { renderTripPage(); showToast('他の参加者の更新を反映しました'); }
+
+      if (id !== state.currentTripId) return;
+
+      const active = document.activeElement;
+      const typing =
+        (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) ||
+        document.querySelector('.modal-backdrop, .modal, dialog[open]');
+
+      if (typing) {
+        showUpdateBanner();
+      } else {
+        renderTripPage();
+        showToast('他の参加者の更新を反映しました');
+      }
     });
-    Cloud.start(()=>{});
+
+    Cloud.start(() => {});
   };
-  if(typeof Cloud !== 'undefined') return go();
-  const sc = document.createElement('script'); sc.src = 'cloud.js'; sc.onload = go; document.head.appendChild(sc);
+
+  if (typeof Cloud !== 'undefined') {
+    go();
+    return;
+  }
+
+  /* Firebase設定を先に読み込んでからcloud.jsを読み込む */
+  const loadScript = src => new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = src;
+    script.onload = resolve;
+    script.onerror = () => reject(new Error(src + 'を読み込めませんでした'));
+    document.head.appendChild(script);
+  });
+
+  (async () => {
+    try {
+      if (!window.FIREBASE_CONFIG) {
+        await loadScript('firebase-config.js');
+      }
+
+      await loadScript('cloud.js');
+      go();
+    } catch (error) {
+      console.error('クラウド機能の読み込みエラー:', error);
+      showToast('クラウド機能を読み込めませんでした');
+    }
+  })();
 }
 function showUpdateBanner(){
   if(document.getElementById('update-banner')) return;
