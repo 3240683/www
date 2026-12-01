@@ -213,7 +213,7 @@ function renderExpenseTab(trip){
     <button type="button" class="btn accent camera-hero" id="btn-camera">📷 カメラで撮影して読み取る</button>
     <div class="ocr-sub">
       <button type="button" class="btn ghost sm" id="btn-pick-file">画像ファイルから読み取る</button>
-      <span>金額と日付を自動で入力します。撮影した画像は読み取りにだけ使い、初期設定では保存されません。</span>
+      <span>金額と日付を自動で入力します。撮影した画像は、初期設定ではこの端末に保存されます（保存しない場合は、読み取り後にチェックを外してください）。</span>
     </div>
     <input type="file" id="ocr-file" accept="image/*" hidden>
     <input type="file" id="ocr-camera" accept="image/*" capture="environment" hidden>
@@ -975,9 +975,9 @@ function bindExpenseTab(trip){
     previewEl.innerHTML = `
       <div class="receipt-preview">
         <img class="receipt-thumb-img" src="${makeUrl(pendingReceipt)}" alt="撮影した画像">
-        <label><input type="checkbox" id="receipt-keep">
+        <label><input type="checkbox" id="receipt-keep" checked>
           このレシート画像を<b>ずっと</b>保存する<br>
-          <span class="temp-note">チェックしなくても、「実費を追加」を押すと一時保存されます（このタブを閉じると自動で削除。最長24時間）。画像はこの端末のブラウザ内にだけ保存され、外部には送信されません。${replacing ? '<br>※ 保存済みの画像は、この画像に置き換わります。' : ''}</span>
+          <span class="temp-note">チェックを外すと一時保存になります（このタブを閉じると自動で削除。最長24時間）。画像はこの端末のブラウザ内に保存されます。Google ログイン中は、共有する参加者・Google Drive（設定したとき）にも保存されます。${replacing ? '<br>※ 保存済みの画像は、この画像に置き換わります。' : ''}</span>
         </label>
       </div>`;
   }
