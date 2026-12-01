@@ -1,671 +1,1304 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-  <title>通知｜旅費メモ</title>
+<title>通知｜旅費メモ</title>
 
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
-  <link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Zen+Old+Mincho:wght@500;700&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css">
 
-  <style>
-    .notify-section {
-      margin-bottom: 24px;
-      padding: 18px;
-      background: #fff;
-      border-radius: 12px;
-    }
+<style>
+/* ========================================
+   通知画面デザイン
+======================================== */
 
-    .notify-section h2 {
-      margin-top: 0;
-      font-size: 18px;
-    }
+.notify-wrap {
+  max-width: 850px;
+  margin: 0 auto;
+}
 
-    .notify-form {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
+.notify-section {
+  margin-bottom: 22px;
+  padding: 22px;
+  background: rgba(255,255,255,.96);
+  border: 1px solid #e8e5df;
+  border-radius: 16px;
+  box-shadow: 0 4px 14px rgba(30,50,45,.06);
+}
 
-    .notify-form label {
-      font-weight: 700;
-    }
+.notify-section h2 {
+  margin: 0 0 14px;
+  font-family: "Zen Old Mincho", serif;
+  font-size: 20px;
+  color: #203d35;
+}
 
-    .notify-form select,
-    .notify-form textarea {
-      width: 100%;
-      box-sizing: border-box;
-      padding: 12px;
-      border: 1px solid #ccc;
-      border-radius: 8px;
-      font: inherit;
-    }
+.notify-help {
+  color: #777;
+  font-size: 13px;
+  line-height: 1.8;
+  margin-bottom: 16px;
+}
 
-    .notify-form textarea {
-      min-height: 110px;
-      resize: vertical;
-    }
+.notify-form {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
 
-    .notify-message {
-      padding: 14px;
-      margin-bottom: 12px;
-      border: 1px solid #e2e2e2;
-      border-radius: 10px;
-      background: #fafafa;
-    }
+.notify-form label {
+  font-weight: 700;
+  font-size: 14px;
+}
 
-    .notify-message p {
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-      margin: 10px 0;
-    }
+.notify-form select,
+.notify-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid #d9dedb;
+  border-radius: 9px;
+  background: #fff;
+  font: inherit;
+}
 
-    .notify-meta {
-      color: #777;
-      font-size: 12px;
-    }
+.notify-form textarea {
+  min-height: 110px;
+  resize: vertical;
+}
 
-    .notify-empty {
-      color: #888;
-      text-align: center;
-      padding: 20px 0;
-    }
+.notify-form select:focus,
+.notify-form textarea:focus {
+  outline: none;
+  border-color: #315c4e;
+  box-shadow: 0 0 0 3px rgba(49,92,78,.1);
+}
 
-    .notify-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-    }
+/* ========================================
+   未読件数
+======================================== */
 
-    .notify-actions button,
-    .notify-form button {
-      cursor: pointer;
-    }
+.notify-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 18px;
+}
 
-    .notify-help {
-      color: #777;
-      font-size: 13px;
-      line-height: 1.7;
-    }
-  </style>
+.notify-summary-item {
+  padding: 15px 8px;
+  text-align: center;
+  border-radius: 12px;
+  background: #f4f6f3;
+}
+
+.notify-summary-number {
+  display: block;
+  font-size: 25px;
+  font-weight: 700;
+  color: #23483c;
+}
+
+.notify-summary-label {
+  display: block;
+  font-size: 12px;
+  color: #777;
+}
+
+/* ========================================
+   通知フィルター
+======================================== */
+
+.notify-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 15px 0;
+}
+
+.notify-filter button {
+  padding: 8px 13px;
+  border: 1px solid #d8dfda;
+  border-radius: 20px;
+  background: #fff;
+  color: #52645c;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.notify-filter button.active {
+  background: #23483c;
+  border-color: #23483c;
+  color: #fff;
+}
+
+/* ========================================
+   通知カード
+======================================== */
+
+.notify-message {
+  position: relative;
+  padding: 16px;
+  margin-bottom: 12px;
+  border: 1px solid #e5e8e5;
+  border-radius: 12px;
+  background: #fff;
+  transition: background .2s;
+}
+
+.notify-message.unread {
+  background: #f5f9f6;
+  border-left: 4px solid #3c7961;
+}
+
+.notify-message.read {
+  opacity: .82;
+}
+
+.notify-message-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 9px;
+}
+
+.notify-message-title {
+  font-weight: 700;
+  color: #29483d;
+  font-size: 15px;
+}
+
+.notify-meta {
+  color: #888;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.notify-message p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 12px 0;
+  line-height: 1.7;
+  color: #444;
+  font-size: 14px;
+}
+
+.notify-status {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 20px;
+  font-size: 11px;
+  background: #e8f1eb;
+  color: #315c4e;
+}
+
+.notify-status.unread-label {
+  background: #e4f0e9;
+  color: #286345;
+}
+
+.notify-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+.notify-card-actions button {
+  border: 1px solid #d9e0db;
+  border-radius: 7px;
+  background: #fff;
+  color: #315c4e;
+  padding: 6px 11px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.notify-empty {
+  text-align: center;
+  color: #999;
+  padding: 30px 10px;
+  font-size: 14px;
+}
+
+.notify-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.notify-actions button {
+  cursor: pointer;
+}
+
+/* ========================================
+   定型文
+======================================== */
+
+.notify-templates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.notify-template-btn {
+  padding: 8px 12px;
+  border: 1px solid #d9e0db;
+  border-radius: 8px;
+  background: #f7f9f7;
+  color: #315c4e;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.notify-template-btn:hover {
+  background: #eaf1ec;
+}
+
+/* ========================================
+   通知設定
+======================================== */
+
+.notify-setting-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.notify-setting-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-bottom: 1px solid #eee;
+}
+
+.notify-setting-item label {
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.notify-setting-item input {
+  width: 18px;
+  height: 18px;
+  accent-color: #315c4e;
+}
+
+.notify-browser-status {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 9px;
+  background: #f4f6f3;
+  color: #52645c;
+  font-size: 13px;
+}
+
+@media(max-width:600px) {
+  .notify-section {
+    padding: 16px;
+  }
+
+  .notify-summary {
+    gap: 7px;
+  }
+
+  .notify-summary-item {
+    padding: 12px 5px;
+  }
+
+  .notify-summary-number {
+    font-size: 21px;
+  }
+
+  .notify-message-header {
+    align-items: flex-start;
+  }
+}
+</style>
 </head>
 
 <body>
 
-  <div id="app"></div>
-  <div class="toast" id="toast"></div>
+<div id="app"></div>
+<div class="toast" id="toast"></div>
 
-  <script src="common.js"></script>
+<script src="common.js"></script>
 
-  <script>
-    // ========================================
-    // HTMLエスケープ
-    // ========================================
+<script>
 
-    function notifyEscapeHTML(value) {
-      return String(value ?? '').replace(/[&<>"']/g, function(char) {
-        return {
-          '&': '&amp;',
-          '<': '&lt;',
-          '>': '&gt;',
-          '"': '&quot;',
-          "'": '&#039;'
-        }[char];
-      });
+/* ========================================
+   通知画面の状態
+======================================== */
+
+let notifyFilter = 'all';
+
+
+/* ========================================
+   HTMLエスケープ
+======================================== */
+
+function notifyEscapeHTML(value) {
+  return String(value ?? '').replace(/[&<>"']/g, function(char) {
+    return {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#039;'
+    }[char];
+  });
+}
+
+
+/* ========================================
+   通知データ初期化
+======================================== */
+
+function ensureNotificationData(trip) {
+
+  if (!trip.notifications) {
+    trip.notifications = {};
+  }
+
+  const defaults = {
+    settlement: true,
+    reminder: true,
+    deadline: true,
+    message: true
+  };
+
+  Object.keys(defaults).forEach(function(key) {
+    if (trip.notifications[key] === undefined) {
+      trip.notifications[key] = defaults[key];
+    }
+  });
+
+  if (!Array.isArray(trip.notificationHistory)) {
+    trip.notificationHistory = [];
+  }
+
+  // 既読情報を追加
+  trip.notificationHistory.forEach(function(item) {
+    if (!Array.isArray(item.readBy)) {
+      item.readBy = [];
+    }
+  });
+
+}
+
+
+/* ========================================
+   トースト表示
+======================================== */
+
+function showNotifyToast(message) {
+
+  const toast = document.getElementById('toast');
+
+  if (!toast) {
+    alert(message);
+    return;
+  }
+
+  toast.textContent = message;
+  toast.classList.add('show');
+
+  setTimeout(function() {
+    toast.classList.remove('show');
+  }, 2500);
+
+}
+
+
+/* ========================================
+   メッセージ送信
+======================================== */
+
+function sendMessageNotification(trip, recipientId, message) {
+
+  ensureNotificationData(trip);
+
+  if (!trip.notifications.message) {
+    showNotifyToast('メッセージ通知がOFFになっています');
+    return false;
+  }
+
+  const text = String(message || '').trim();
+
+  if (!recipientId) {
+    showNotifyToast('送信相手を選択してください');
+    return false;
+  }
+
+  if (!text) {
+    showNotifyToast('メッセージを入力してください');
+    return false;
+  }
+
+  if (text.length > 500) {
+    showNotifyToast('500文字以内で入力してください');
+    return false;
+  }
+
+  trip.notificationHistory.unshift({
+    id: 'message_' + Date.now() + '_' +
+      Math.random().toString(36).slice(2, 7),
+
+    type: 'message',
+    message: text,
+    senderId: state.currentUserId,
+    recipientId: recipientId,
+    createdAt: new Date().toISOString(),
+    readBy: []
+  });
+
+  return true;
+
+}
+
+
+/* ========================================
+   日時表示
+======================================== */
+
+function formatNotifyDate(value) {
+
+  if (!value) return '';
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+
+  return date.toLocaleString('ja-JP');
+
+}
+
+
+/* ========================================
+   参加者名取得
+======================================== */
+
+function getNotifyMemberName(trip, userId) {
+
+  const member = (trip.members || []).find(function(item) {
+    return item.id === userId;
+  });
+
+  return member ? member.name : '不明な参加者';
+
+}
+
+
+/* ========================================
+   通知種類
+======================================== */
+
+function getNotifyTypeInfo(type) {
+
+  const types = {
+    message: {
+      title: 'メッセージ',
+      icon: '✉',
+      filter: 'message'
+    },
+
+    settlement: {
+      title: '精算のお知らせ',
+      icon: '￥',
+      filter: 'settlement'
+    },
+
+    reminder: {
+      title: '入力リマインダー',
+      icon: '✎',
+      filter: 'reminder'
+    },
+
+    deadline: {
+      title: '支払い期限',
+      icon: '◷',
+      filter: 'deadline'
+    },
+
+    member: {
+      title: '参加者のお知らせ',
+      icon: '♧',
+      filter: 'member'
+    },
+
+    payment: {
+      title: '支払いのお知らせ',
+      icon: '✓',
+      filter: 'payment'
+    },
+
+    expense: {
+      title: '旅費のお知らせ',
+      icon: '▤',
+      filter: 'expense'
+    }
+  };
+
+  return types[type] || {
+    title: 'お知らせ',
+    icon: '●',
+    filter: 'other'
+  };
+
+}
+
+
+/* ========================================
+   既読判定
+======================================== */
+
+function isNotifyRead(item) {
+
+  if (!Array.isArray(item.readBy)) {
+    return false;
+  }
+
+  return item.readBy.includes(state.currentUserId);
+
+}
+
+
+/* ========================================
+   通知履歴表示
+======================================== */
+
+function renderNotifyHistory(trip) {
+
+  const history = trip.notificationHistory || [];
+
+  const currentUserId = state.currentUserId;
+
+  const filtered = history.filter(function(item) {
+
+    const info = getNotifyTypeInfo(item.type);
+
+    if (notifyFilter === 'unread') {
+      return !isNotifyRead(item);
     }
 
-
-    // ========================================
-    // 通知データの初期化
-    // ========================================
-
-    function ensureNotificationData(trip) {
-
-      if (!trip.notifications) {
-        trip.notifications = {
-          settlement: true,
-          reminder: true,
-          deadline: true,
-          message: true
-        };
-      }
-
-      if (trip.notifications.message === undefined) {
-        trip.notifications.message = true;
-      }
-
-      if (!Array.isArray(trip.notificationHistory)) {
-        trip.notificationHistory = [];
-      }
-
-    }
-
-
-    // ========================================
-    // トースト表示
-    // ========================================
-
-    function showNotifyToast(message) {
-
-      const toast = document.getElementById('toast');
-
-      if (!toast) {
-        alert(message);
-        return;
-      }
-
-      toast.textContent = message;
-      toast.classList.add('show');
-
-      setTimeout(function() {
-        toast.classList.remove('show');
-      }, 2500);
-
-    }
-
-
-    // ※ 通知を追加する pushTripNotification() は common.js に移動しました（精算・支払いなど各ページから呼ぶため）。
-
-
-    // ========================================
-    // メッセージ通知を送信
-    // ========================================
-
-    function sendMessageNotification(trip, recipientId, message) {
-
-      ensureNotificationData(trip);
-
-      if (!trip.notifications.message) {
-        showNotifyToast('メッセージ通知が設定でOFFになっています');
-        return false;
-      }
-
-      const text = message.trim();
-
-      if (!recipientId) {
-        showNotifyToast('送信相手を選択してください');
-        return false;
-      }
-
-      if (!text) {
-        showNotifyToast('メッセージを入力してください');
-        return false;
-      }
-
-      if (text.length > 500) {
-        showNotifyToast('メッセージは500文字以内で入力してください');
-        return false;
-      }
-
-      const senderId = state.currentUserId;
-
-      trip.notificationHistory.unshift({
-        id: 'message_' + Date.now() + '_' +
-          Math.random().toString(36).slice(2, 7),
-
-        type: 'message',
-        message: text,
-        senderId: senderId,
-        recipientId: recipientId,
-        createdAt: new Date().toISOString()
-      });
-
-      saveState();
-
-      showNotifyToast('メッセージを保存しました');
-
+    if (notifyFilter === 'all') {
       return true;
-
     }
 
+    return info.filter === notifyFilter;
 
-    // ========================================
-    // 日時表示
-    // ========================================
+  });
 
-    function formatNotifyDate(value) {
+  if (!filtered.length) {
+    return '<div class="notify-empty">該当する通知はありません。</div>';
+  }
 
-      if (!value) return '';
+  return filtered.map(function(item) {
 
-      const date = new Date(value);
+    const info = getNotifyTypeInfo(item.type);
+    const read = isNotifyRead(item);
 
-      if (Number.isNaN(date.getTime())) {
-        return '';
-      }
+    const senderName = getNotifyMemberName(
+      trip,
+      item.senderId
+    );
 
-      return date.toLocaleString('ja-JP');
+    const recipientName = item.recipientId
+      ? getNotifyMemberName(trip, item.recipientId)
+      : '全員';
 
-    }
+    return `
+      <article class="notify-message ${read ? 'read' : 'unread'}">
 
+        <div class="notify-message-header">
 
-    // ========================================
-    // 参加者名を取得
-    // ========================================
-
-    function getNotifyMemberName(trip, userId) {
-
-      const member = (trip.members || []).find(function(item) {
-        return item.id === userId;
-      });
-
-      return member ? member.name : '不明な参加者';
-
-    }
-
-
-    // ========================================
-    // 通知画面を表示
-    // ========================================
-
-    function renderNotifyTab(trip) {
-
-      ensureNotificationData(trip);
-
-      const members = trip.members || [];
-
-      const memberOptions = members.map(function(member) {
-
-        return `
-          <option value="${notifyEscapeHTML(member.id)}">
-            ${notifyEscapeHTML(member.name)}
-          </option>
-        `;
-
-      }).join('');
-
-
-      // 通知履歴
-      const historyHTML = trip.notificationHistory.map(function(item) {
-
-        const senderName = getNotifyMemberName(
-          trip,
-          item.senderId
-        );
-
-        const recipientName = item.recipientId
-          ? getNotifyMemberName(trip, item.recipientId)
-          : '全員';
-
-        const isMessage = item.type === 'message';
-
-        return `
-          <div class="notify-message">
-
-            <div class="notify-meta">
-              ${isMessage ? 'メッセージ' : ({ settlement:'精算のお知らせ', reminder:'入力リマインダー', deadline:'支払い期限' }[item.type] || 'お知らせ')}
-              ／
-              ${notifyEscapeHTML(formatNotifyDate(item.createdAt))}
-            </div>
-
-            ${
-              isMessage
-                ? `
-                  <div class="notify-meta">
-                    送信者：${notifyEscapeHTML(senderName)}
-                    ／
-                    宛先：${notifyEscapeHTML(recipientName)}
-                  </div>
-                `
-                : ''
-            }
-
-            <p>${notifyEscapeHTML(item.message)}</p>
-
+          <div class="notify-message-title">
+            ${info.icon} ${notifyEscapeHTML(info.title)}
           </div>
-        `;
 
-      }).join('');
+          <span class="notify-status ${read ? '' : 'unread-label'}">
+            ${read ? '既読' : '未読'}
+          </span>
+
+        </div>
+
+        <div class="notify-meta">
+          ${notifyEscapeHTML(formatNotifyDate(item.createdAt))}
+        </div>
+
+        ${
+          item.senderId
+          ? `
+            <div class="notify-meta">
+              送信者：${notifyEscapeHTML(senderName)}
+              ${item.type === 'message'
+                ? ' ／ 宛先：' + notifyEscapeHTML(recipientName)
+                : ''}
+            </div>
+          `
+          : ''
+        }
+
+        <p>${notifyEscapeHTML(item.message)}</p>
+
+        ${
+          read
+          ? ''
+          : `
+            <div class="notify-card-actions">
+              <button
+                type="button"
+                data-mark-read="${notifyEscapeHTML(item.id)}">
+                既読にする
+              </button>
+            </div>
+          `
+        }
+
+      </article>
+    `;
+
+  }).join('');
+
+}
 
 
-      return `
+/* ========================================
+   通知画面表示
+======================================== */
 
-        <!-- メッセージ送信 -->
+function renderNotifyTab(trip) {
 
-        <section class="notify-section">
+  ensureNotificationData(trip);
 
-          <h2>メッセージを送る</h2>
+  const members = trip.members || [];
 
-          <p class="notify-help">
-            参加者を選択してメッセージを送信できます。
-            送信した内容は、この端末の通知履歴に保存されます。
-          </p>
+  const otherMembers = members.filter(function(member) {
+    return member.id !== state.currentUserId;
+  });
 
-          <div class="notify-form">
+  const memberOptions = otherMembers.map(function(member) {
+    return `
+      <option value="${notifyEscapeHTML(member.id)}">
+        ${notifyEscapeHTML(member.name)}
+      </option>
+    `;
+  }).join('');
 
-            <label for="messageRecipient">
-              送信相手
-            </label>
+  const history = trip.notificationHistory || [];
 
-            <select id="messageRecipient">
+  const unreadCount = history.filter(function(item) {
+    return !isNotifyRead(item);
+  }).length;
 
-              <option value="">
-                送信相手を選択してください
-              </option>
+  const readCount = history.length - unreadCount;
 
-              ${memberOptions}
+  const browserStatus =
+    !('Notification' in window)
+      ? 'このブラウザは通知に対応していません'
+      : Notification.permission === 'granted'
+        ? 'ブラウザ通知は許可されています'
+        : Notification.permission === 'denied'
+          ? 'ブラウザ通知はブロックされています'
+          : 'ブラウザ通知はまだ許可されていません';
 
-            </select>
+  return `
+
+    <div class="notify-wrap">
+
+      <!-- 通知概要 -->
+
+      <section class="notify-section">
+
+        <h2>通知センター</h2>
+
+        <p class="notify-help">
+          旅費メモに関するお知らせや、参加者からのメッセージを確認できます。
+        </p>
+
+        <div class="notify-summary">
+
+          <div class="notify-summary-item">
+            <span class="notify-summary-number">
+              ${history.length}
+            </span>
+            <span class="notify-summary-label">すべて</span>
+          </div>
+
+          <div class="notify-summary-item">
+            <span class="notify-summary-number">
+              ${unreadCount}
+            </span>
+            <span class="notify-summary-label">未読</span>
+          </div>
+
+          <div class="notify-summary-item">
+            <span class="notify-summary-number">
+              ${readCount}
+            </span>
+            <span class="notify-summary-label">既読</span>
+          </div>
+
+        </div>
+
+      </section>
 
 
-            <label for="messageText">
-              メッセージ
-            </label>
+      <!-- メッセージ送信 -->
 
-            <textarea
-              id="messageText"
-              maxlength="500"
-              placeholder="例：旅費の入力をお願いします。"
-            ></textarea>
+      <section class="notify-section">
 
+        <h2>メッセージを送る</h2>
 
-            <button
-              type="button"
-              id="sendMessageBtn"
-              class="btn"
-            >
-              メッセージを送信
+        <p class="notify-help">
+          旅行の参加者にメッセージを作成できます。
+        </p>
+
+        <div class="notify-form">
+
+          <label for="messageRecipient">送信相手</label>
+
+          <select id="messageRecipient">
+            <option value="">送信相手を選択してください</option>
+            ${memberOptions}
+          </select>
+
+          <label>定型文</label>
+
+          <div class="notify-templates">
+
+            <button type="button" class="notify-template-btn"
+              data-template="旅費の入力をお願いします。">
+              旅費入力のお願い
+            </button>
+
+            <button type="button" class="notify-template-btn"
+              data-template="精算内容を確認してください。">
+              精算確認のお願い
+            </button>
+
+            <button type="button" class="notify-template-btn"
+              data-template="支払いをお願いします。">
+              支払いのお願い
+            </button>
+
+            <button type="button" class="notify-template-btn"
+              data-template="集合時間と場所を確認してください。">
+              集合時間の確認
             </button>
 
           </div>
 
-        </section>
+          <label for="messageText">メッセージ</label>
+
+          <textarea
+            id="messageText"
+            maxlength="500"
+            placeholder="メッセージを入力してください。"
+          ></textarea>
+
+          <div class="notify-meta" id="messageCharCount">
+            0 / 500文字
+          </div>
+
+          <button
+            type="button"
+            id="sendMessageBtn"
+            class="btn"
+            ${otherMembers.length === 0 ? 'disabled' : ''}>
+            メッセージを送信
+          </button>
+
+          ${
+            otherMembers.length === 0
+            ? '<p class="notify-help">送信できる参加者がいません。</p>'
+            : ''
+          }
+
+        </div>
+
+      </section>
 
 
-        <!-- 通知設定 -->
+      <!-- 通知履歴 -->
 
-        <section class="notify-section">
+      <section class="notify-section">
 
-          <h2>通知設定</h2>
+        <h2>通知履歴</h2>
 
-          <p class="notify-help">
-            ・精算通知：精算を計算したとき、支払い・受け取りを確認したとき<br>
-            ・入力リマインダー：旅行中でその日の支出が未記録のとき／旅行終了後も実費が1件もないとき<br>
-            ・支払い期限：旅行終了から${PAYMENT_DEADLINE_DAYS}日が過ぎても精算が終わっていないとき<br>
-            通知はこの端末の履歴にだけ残ります（相手の端末には届きません）。
-          </p>
+        <div class="notify-actions">
 
-          <div class="notify-form">
+          <button
+            type="button"
+            id="markAllReadBtn"
+            class="btn secondary"
+            ${unreadCount === 0 ? 'disabled' : ''}>
+            すべて既読にする
+          </button>
 
-            <label>
-              <input
-                type="checkbox"
-                id="messageNotificationSetting"
-                ${trip.notifications.message ? 'checked' : ''}
-              >
+          <button
+            type="button"
+            id="clearNotifyHistoryBtn"
+            class="btn ghost">
+            履歴を削除
+          </button>
+
+        </div>
+
+        <div class="notify-filter">
+
+          <button type="button"
+            data-filter="all"
+            class="${notifyFilter === 'all' ? 'active' : ''}">
+            すべて
+          </button>
+
+          <button type="button"
+            data-filter="unread"
+            class="${notifyFilter === 'unread' ? 'active' : ''}">
+            未読
+          </button>
+
+          <button type="button"
+            data-filter="message"
+            class="${notifyFilter === 'message' ? 'active' : ''}">
+            メッセージ
+          </button>
+
+          <button type="button"
+            data-filter="settlement"
+            class="${notifyFilter === 'settlement' ? 'active' : ''}">
+            精算
+          </button>
+
+          <button type="button"
+            data-filter="reminder"
+            class="${notifyFilter === 'reminder' ? 'active' : ''}">
+            リマインダー
+          </button>
+
+          <button type="button"
+            data-filter="deadline"
+            class="${notifyFilter === 'deadline' ? 'active' : ''}">
+            支払い期限
+          </button>
+
+          <button type="button"
+            data-filter="member"
+            class="${notifyFilter === 'member' ? 'active' : ''}">
+            参加者
+          </button>
+
+          <button type="button"
+            data-filter="payment"
+            class="${notifyFilter === 'payment' ? 'active' : ''}">
+            支払い
+          </button>
+
+          <button type="button"
+            data-filter="expense"
+            class="${notifyFilter === 'expense' ? 'active' : ''}">
+            旅費
+          </button>
+
+        </div>
+
+        <div id="notifyHistoryList">
+          ${renderNotifyHistory(trip)}
+        </div>
+
+      </section>
+
+
+      <!-- 通知設定 -->
+
+      <section class="notify-section">
+
+        <h2>通知設定</h2>
+
+        <p class="notify-help">
+          必要な通知だけを受け取るように設定できます。
+        </p>
+
+        <div class="notify-setting-list">
+
+          <div class="notify-setting-item">
+            <label for="messageNotificationSetting">
               メッセージ通知
             </label>
+            <input type="checkbox"
+              id="messageNotificationSetting"
+              ${trip.notifications.message ? 'checked' : ''}>
+          </div>
 
-
-            <label>
-              <input
-                type="checkbox"
-                id="settlementNotificationSetting"
-                ${trip.notifications.settlement ? 'checked' : ''}
-              >
+          <div class="notify-setting-item">
+            <label for="settlementNotificationSetting">
               精算通知
             </label>
+            <input type="checkbox"
+              id="settlementNotificationSetting"
+              ${trip.notifications.settlement ? 'checked' : ''}>
+          </div>
 
-
-            <label>
-              <input
-                type="checkbox"
-                id="reminderNotificationSetting"
-                ${trip.notifications.reminder ? 'checked' : ''}
-              >
+          <div class="notify-setting-item">
+            <label for="reminderNotificationSetting">
               入力リマインダー
             </label>
+            <input type="checkbox"
+              id="reminderNotificationSetting"
+              ${trip.notifications.reminder ? 'checked' : ''}>
+          </div>
 
-
-            <label>
-              <input
-                type="checkbox"
-                id="deadlineNotificationSetting"
-                ${trip.notifications.deadline ? 'checked' : ''}
-              >
+          <div class="notify-setting-item">
+            <label for="deadlineNotificationSetting">
               支払い期限通知
             </label>
-
-
-            <button
-              type="button"
-              id="saveNotifySettingBtn"
-              class="btn"
-            >
-              設定を保存
-            </button>
-
+            <input type="checkbox"
+              id="deadlineNotificationSetting"
+              ${trip.notifications.deadline ? 'checked' : ''}>
           </div>
 
-        </section>
+        </div>
+
+        <p class="notify-help">
+          通知設定はこの旅行の設定として保存されます。
+        </p>
+
+        <button
+          type="button"
+          id="saveNotifySettingBtn"
+          class="btn">
+          設定を保存
+        </button>
+
+      </section>
 
 
-        <!-- 通知履歴 -->
+      <!-- ブラウザ通知 -->
 
-        <section class="notify-section">
+      <section class="notify-section">
 
-          <h2>通知履歴</h2>
+        <h2>ブラウザ通知</h2>
 
-          <div class="notify-actions">
+        <p class="notify-help">
+          ブラウザ通知を許可すると、この端末でテスト通知を表示できます。
+          ブラウザを閉じているときや、別の端末への通知には、
+          別途プッシュ通知の仕組みが必要です。
+        </p>
 
-            <button
-              type="button"
-              id="clearNotifyHistoryBtn"
-              class="btn"
-            >
-              履歴を削除
-            </button>
+        <div class="notify-browser-status">
+          ${notifyEscapeHTML(browserStatus)}
+        </div>
 
-          </div>
-
-
-          <div style="margin-top: 15px;">
-
-            ${
-              historyHTML ||
-              '<div class="notify-empty">通知履歴はありません。</div>'
-            }
-
-          </div>
-
-        </section>
-
-
-        <!-- ブラウザ通知 -->
-
-        <section class="notify-section">
-
-          <h2>ブラウザ通知</h2>
-
-          <p class="notify-help">
-            ブラウザ通知は、この端末でブラウザ通知に対応している場合に利用できます。
-            相手の端末へ通知を送信する機能ではありません。
-          </p>
+        <div class="notify-actions" style="margin-top:12px;">
 
           <button
             type="button"
             id="requestBrowserNotifyBtn"
-            class="btn"
-          >
-            ブラウザ通知を許可する
+            class="btn secondary">
+            通知を許可する
           </button>
 
-        </section>
+          <button
+            type="button"
+            id="testBrowserNotifyBtn"
+            class="btn ghost">
+            テスト通知
+          </button>
 
-      `;
+        </div>
 
-    }
+      </section>
 
+    </div>
 
-    // ========================================
-    // 通知画面のイベント設定
-    // ========================================
+  `;
 
-    function bindNotifyTab(trip) {
-
-      ensureNotificationData(trip);
+}
 
 
-      // メッセージ送信
-      const sendButton = document.getElementById(
-        'sendMessageBtn'
+/* ========================================
+   イベント設定
+======================================== */
+
+function bindNotifyTab(trip) {
+
+  ensureNotificationData(trip);
+
+
+  // メッセージ定型文
+  document.querySelectorAll('[data-template]').forEach(function(button) {
+
+    button.addEventListener('click', function() {
+
+      const textarea = document.getElementById('messageText');
+
+      textarea.value = button.dataset.template;
+
+      updateMessageCount();
+
+    });
+
+  });
+
+
+  // 文字数表示
+  function updateMessageCount() {
+
+    const textarea = document.getElementById('messageText');
+    const counter = document.getElementById('messageCharCount');
+
+    if (!textarea || !counter) return;
+
+    counter.textContent = textarea.value.length + ' / 500文字';
+
+  }
+
+  const messageText = document.getElementById('messageText');
+
+  if (messageText) {
+    messageText.addEventListener('input', updateMessageCount);
+  }
+
+
+  // メッセージ送信
+  const sendButton = document.getElementById('sendMessageBtn');
+
+  if (sendButton) {
+
+    sendButton.addEventListener('click', async function() {
+
+      const recipientId =
+        document.getElementById('messageRecipient').value;
+
+      const message =
+        document.getElementById('messageText').value;
+
+      const success = sendMessageNotification(
+        trip,
+        recipientId,
+        message
       );
 
-      if (sendButton) {
+      if (!success) return;
 
-        sendButton.addEventListener('click', async function() {
+      await saveState();
 
-          const recipientId =
-            document.getElementById(
-              'messageRecipient'
-            ).value;
+      showNotifyToast('メッセージを保存しました');
 
-          const message =
-            document.getElementById(
-              'messageText'
-            ).value;
+      renderTripPage();
 
-          const success = sendMessageNotification(
-            trip,
-            recipientId,
-            message
-          );
+    });
 
-          if (success) {
+  }
 
-            await saveState();
 
-            renderTripPage();
+  // 通知フィルター
+  document.querySelectorAll('[data-filter]').forEach(function(button) {
 
-          }
+    button.addEventListener('click', function() {
 
-        });
+      notifyFilter = button.dataset.filter;
 
+      renderTripPage();
+
+    });
+
+  });
+
+
+  // 個別に既読
+  document.querySelectorAll('[data-mark-read]').forEach(function(button) {
+
+    button.addEventListener('click', async function() {
+
+      const item = trip.notificationHistory.find(function(item) {
+        return String(item.id) === button.dataset.markRead;
+      });
+
+      if (!item) return;
+
+      if (!Array.isArray(item.readBy)) {
+        item.readBy = [];
       }
 
-
-      // 通知設定保存
-      const saveButton = document.getElementById(
-        'saveNotifySettingBtn'
-      );
-
-      if (saveButton) {
-
-        saveButton.addEventListener('click', async function() {
-
-          trip.notifications.message =
-            document.getElementById(
-              'messageNotificationSetting'
-            ).checked;
-
-          trip.notifications.settlement =
-            document.getElementById(
-              'settlementNotificationSetting'
-            ).checked;
-
-          trip.notifications.reminder =
-            document.getElementById(
-              'reminderNotificationSetting'
-            ).checked;
-
-          trip.notifications.deadline =
-            document.getElementById(
-              'deadlineNotificationSetting'
-            ).checked;
-
-          await saveState();
-
-          showNotifyToast('通知設定を保存しました');
-
-          renderTripPage();
-
-        });
-
+      if (!item.readBy.includes(state.currentUserId)) {
+        item.readBy.push(state.currentUserId);
       }
 
+      await saveState();
 
-      // 通知履歴削除
-      const clearButton = document.getElementById(
-        'clearNotifyHistoryBtn'
-      );
+      showNotifyToast('既読にしました');
 
-      if (clearButton) {
+      renderTripPage();
 
-        clearButton.addEventListener('click', async function() {
+    });
 
-          if (!confirm('通知履歴をすべて削除しますか？')) {
-            return;
-          }
+  });
 
-          trip.notificationHistory = [];
 
-          await saveState();
+  // すべて既読
+  const markAllReadButton = document.getElementById('markAllReadBtn');
 
-          showNotifyToast('通知履歴を削除しました');
+  if (markAllReadButton) {
 
-          renderTripPage();
+    markAllReadButton.addEventListener('click', async function() {
 
-        });
+      trip.notificationHistory.forEach(function(item) {
 
+        if (!Array.isArray(item.readBy)) {
+          item.readBy = [];
+        }
+
+        if (!item.readBy.includes(state.currentUserId)) {
+          item.readBy.push(state.currentUserId);
+        }
+
+      });
+
+      await saveState();
+
+      showNotifyToast('すべての通知を既読にしました');
+
+      renderTripPage();
+
+    });
+
+  }
+
+
+  // 通知設定保存
+  const saveButton = document.getElementById('saveNotifySettingBtn');
+
+  if (saveButton) {
+
+    saveButton.addEventListener('click', async function() {
+
+      trip.notifications.message =
+        document.getElementById('messageNotificationSetting').checked;
+
+      trip.notifications.settlement =
+        document.getElementById('settlementNotificationSetting').checked;
+
+      trip.notifications.reminder =
+        document.getElementById('reminderNotificationSetting').checked;
+
+      trip.notifications.deadline =
+        document.getElementById('deadlineNotificationSetting').checked;
+
+      await saveState();
+
+      showNotifyToast('通知設定を保存しました');
+
+      renderTripPage();
+
+    });
+
+  }
+
+
+  // 通知履歴削除
+  const clearButton = document.getElementById('clearNotifyHistoryBtn');
+
+  if (clearButton) {
+
+    clearButton.addEventListener('click', async function() {
+
+      if (!confirm('通知履歴をすべて削除しますか？')) {
+        return;
       }
 
+      trip.notificationHistory = [];
 
-      // ブラウザ通知許可
-      const browserButton = document.getElementById(
-        'requestBrowserNotifyBtn'
-      );
+      await saveState();
 
-      if (browserButton) {
+      showNotifyToast('通知履歴を削除しました');
 
-        browserButton.addEventListener('click', async function() {
+      renderTripPage();
 
-          if (!('Notification' in window)) {
+    });
 
-            showNotifyToast(
-              'このブラウザは通知に対応していません'
-            );
+  }
 
-            return;
 
-          }
+  // ブラウザ通知許可
+  const browserButton = document.getElementById('requestBrowserNotifyBtn');
 
-          const permission =
-            await Notification.requestPermission();
+  if (browserButton) {
 
-          if (permission === 'granted') {
+    browserButton.addEventListener('click', async function() {
 
-            showNotifyToast('ブラウザ通知を許可しました');
-
-          } else {
-
-            showNotifyToast(
-              'ブラウザ通知は許可されませんでした'
-            );
-
-          }
-
-        });
-
+      if (!('Notification' in window)) {
+        showNotifyToast('このブラウザは通知に対応していません');
+        return;
       }
 
-    }
+      const permission = await Notification.requestPermission();
+
+      if (permission === 'granted') {
+        showNotifyToast('ブラウザ通知を許可しました');
+      } else {
+        showNotifyToast('ブラウザ通知は許可されませんでした');
+      }
+
+      renderTripPage();
+
+    });
+
+  }
 
 
-    // ========================================
-    // 通知画面の初期化
-    // ========================================
+  // テスト通知
+  const testButton = document.getElementById('testBrowserNotifyBtn');
 
-    initTripPage(
-      'notify.html',
-      renderNotifyTab,
-      bindNotifyTab
-    );
+  if (testButton) {
 
-  </script>
+    testButton.addEventListener('click', function() {
+
+      if (!('Notification' in window)) {
+        showNotifyToast('このブラウザは通知に対応していません');
+        return;
+      }
+
+      if (Notification.permission !== 'granted') {
+        showNotifyToast('先にブラウザ通知を許可してください');
+        return;
+      }
+
+      new Notification('旅費メモ', {
+        body: 'ブラウザ通知のテストです。',
+        icon: ''
+      });
+
+      showNotifyToast('テスト通知を表示しました');
+
+    });
+
+  }
+
+}
+
+
+/* ========================================
+   初期化
+======================================== */
+
+initTripPage(
+  'notify.html',
+  renderNotifyTab,
+  bindNotifyTab
+);
+
+</script>
 
 </body>
 </html>
