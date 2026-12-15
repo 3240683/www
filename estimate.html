@@ -9,7 +9,176 @@
 <link href="https://fonts.googleapis.com/css2?family=Zen+Old+Mincho:wght@500;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 
+<style>
+/* =========================================
+   担当③ 見積もり画面専用CSS
+========================================= */
+
+#estimate-panel {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+#estimate-panel .field {
+  min-width: 0;
+}
+
+#estimate-panel input,
+#estimate-panel select {
+  min-width: 0;
+  font-size: 16px;
+}
+
+#estimate-panel .kpi-row {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 10px;
+}
+
+#estimate-panel .kpi {
+  min-width: 0;
+}
+
+#estimate-panel .kpi-value {
+  font-size: clamp(18px,3vw,26px);
+}
+
+#estimate-panel .over {
+  color: var(--danger,#ad4024);
+  font-weight: 700;
+}
+
+#estimate-panel .track {
+  height: 10px;
+  border-radius: 8px;
+  background: var(--line);
+  overflow: hidden;
+  margin: 12px 0;
+}
+
+#estimate-panel .fill {
+  height: 100%;
+  width: 0%;
+  background: var(--good);
+  border-radius: 8px;
+  transition: width .3s ease;
+}
+
+#estimate-panel .over .fill {
+  background: var(--danger);
+}
+
+#estimate-panel .line {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr 1.1fr 1.2fr;
+  gap: 6px;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+  text-align: right;
+  font-size: 14px;
+}
+
+#estimate-panel .line > :first-child {
+  text-align: left;
+}
+
+#estimate-panel .line:last-child {
+  font-weight: bold;
+  border: 0;
+}
+
+#estimate-panel .hint {
+  font-size: 13px;
+  color: var(--ink-soft);
+  margin: 8px 0 16px;
+  line-height: 1.8;
+}
+
+#estimate-panel summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding: 12px 0;
+}
+
+#estimate-panel details {
+  margin: 14px 0;
+}
+
+#estimate-panel button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+#estimate-panel .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 16px;
+}
+
+#estimate-panel [hidden] {
+  display: none !important;
+}
+
+#estimate-panel textarea {
+  width: 100%;
+  height: 15em;
+}
+
+#estimate-panel .result-box {
+  padding: 16px;
+  background: var(--good-soft);
+  border-radius: 8px;
+  margin-top: 16px;
+  line-height: 1.9;
+}
+
+#estimate-panel .result-box.error {
+  background: var(--accent-soft);
+  color: var(--danger);
+}
+
+#estimate-panel .compare-result {
+  font-weight: 700;
+  margin-top: 14px;
+  line-height: 1.8;
+}
+
+#estimate-panel .route-box {
+  margin-bottom: 20px;
+  line-height: 1.8;
+}
+
+#estimate-panel .route-box a {
+  display: inline-block;
+  margin-top: 8px;
+}
+
+@media(max-width:600px) {
+
+  #estimate-panel .kpi-row {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+
+  #estimate-panel .kpi:first-child {
+    grid-column: 1/-1;
+  }
+
+  #estimate-panel .line {
+    font-size: 12px;
+    gap: 3px;
+  }
+
+  #estimate-panel .actions button {
+    flex: 1 1 115px;
+  }
+
+}
+</style>
 </head>
+
 <body>
 
 <div id="app"></div>
@@ -18,19 +187,101 @@
 <script src="common.js"></script>
 
 <script>
+
 /* =========================================================
-   estimate.html
-   担当③：交通費計算・見積もり画面
+   担当③
+   交通費計算・旅行費用見積もり・予算管理
+========================================================= */
+
+
+/* =========================================================
+   旅行日数の自動計算
+========================================================= */
+
+function tripDays(trip) {
+
+  const start = Date.parse(trip.startDate);
+  const end = Date.parse(trip.endDate);
+
+  const diff = (end - start) / 86400000;
+
+  if (!Number.isInteger(diff) || diff < 0) {
+    return 0;
+  }
+
+  return diff + 1;
+
+}
+
+
+/* =========================================================
+   実費記録との連携
+========================================================= */
+
+function expenseTotals(expenses) {
+
+  const sums = Object.fromEntries(
+    ESTIMATE_CATEGORIES.map(([key]) => [key, 0])
+  );
+
+  for (const item of expenses || []) {
+
+    if (!item) continue;
+
+    let key = item.category;
+
+    // 車関連の費用を交通費にまとめる
+    if (['fuel','highway','parking'].includes(key)) {
+      key = 'transport';
+    }
+
+    // お酒代を食費にまとめる
+    if (key === 'alcohol') {
+      key = 'food';
+    }
+
+    // その他の費用
+    if (!Object.prototype.hasOwnProperty.call(sums,key)) {
+      key = 'other';
+    }
+
+    sums[key] += Math.round(
+      Number(item.actual) || 0
+    );
+
+  }
+
+  return sums;
+
+}
+
+
+/* =========================================================
+   予算残額の計算
+========================================================= */
+
+function budgetDifference(limit, used) {
+
+  if (!limit) return '未設定';
+
+  if (used > limit) {
+    return yen(used - limit) + ' 超過';
+  }
+
+  return '残り ' + yen(limit - used);
+
+}
+
+
+/* =========================================================
+   見積もり画面の生成
 ========================================================= */
 
 function renderEstimateTab(trip) {
 
   const e = trip.estimate || {};
-  const calc = trip.transportCalc || {};
 
-  const total = ESTIMATE_CATEGORIES.reduce(
-    (sum, [key]) => sum + (Number(e[key]) || 0), 0
-  );
+  const calc = trip.transportCalc || {};
 
   const people = Math.max(
     1,
@@ -38,12 +289,33 @@ function renderEstimateTab(trip) {
     (trip.members || []).length
   );
 
+  const days = tripDays(trip);
+
+  const nights = Math.max(0, days - 1);
+
+  const total = ESTIMATE_CATEGORIES.reduce(
+    (sum,[key]) => sum + (Number(e[key]) || 0),
+    0
+  );
+
   const budget = Number(trip.estimateBudget) || 0;
 
+  const schedule = days
+    ? days === 1
+      ? '日帰り'
+      : nights + '泊' + days + '日'
+    : '日程未設定';
+
+
   // 費用内訳の入力欄
-  const fields = ESTIMATE_CATEGORIES.map(([key, label]) => `
+  const fields = ESTIMATE_CATEGORIES.map(
+    ([key,label]) => `
+
     <div class="field">
-      <label for="est-${key}">${label}</label>
+
+      <label for="est-${key}">
+        ${label}（円）
+      </label>
 
       <input
         type="text"
@@ -52,318 +324,630 @@ function renderEstimateTab(trip) {
         value="${Number(e[key] || 0).toLocaleString('ja-JP')}"
         oninput="formatMoneyInput(this)"
       >
+
     </div>
+
   `).join('');
 
-  // Googleマップ経路検索
+
+  // Googleマップ経路検索URL
   const mapsUrl =
     'https://www.google.com/maps/dir/?api=1&origin='
     + encodeURIComponent(trip.departure || '')
     + '&destination='
     + encodeURIComponent(trip.destination || '');
 
+
   return `
 
-  <div class="card">
+  <div id="estimate-panel">
 
-    <div class="section-title">
-      <h2>費用の見積もり</h2>
-      <span class="muted">
-        交通費や旅行予算を計算できます
-      </span>
-    </div>
+    <!-- ==================================
+         旅行予算の概要
+    =================================== -->
 
-    <!-- 経路情報 -->
+    <div class="card">
 
-    <div class="flow-note" style="margin-bottom:16px;">
+      <div class="section-title">
 
-      出発地：${escapeHtml(trip.departure || '未設定')}
-      →
-      目的地：${escapeHtml(trip.destination || '未設定')}
+        <h2>旅行の予算</h2>
 
-      <p>
-        実際の経路や運賃は、地図や交通機関の
-        公式情報で確認してください。
-      </p>
+        <span class="muted">
+          ${schedule} ・ ${people}人
+        </span>
 
-      <a href="${mapsUrl}"
-         target="_blank"
-         rel="noopener noreferrer">
-        Googleマップで経路を確認 ↗
+      </div>
+
+      <div class="kpi-row" style="margin-top:12px;">
+
+        <div class="kpi">
+
+          <div class="kpi-label">
+            総見積金額
+          </div>
+
+          <div class="kpi-value" id="est-total-preview">
+            ${yen(total)}
+          </div>
+
+        </div>
+
+        <div class="kpi">
+
+          <div class="kpi-label">
+            1人当たりの平均
+          </div>
+
+          <div class="kpi-value" id="est-person-preview">
+            ${yen(total / people)}
+          </div>
+
+        </div>
+
+        <div class="kpi">
+
+          <div class="kpi-label">
+            予算残額
+          </div>
+
+          <div class="kpi-value" id="est-budget-preview">
+            ${budgetDifference(budget,total)}
+          </div>
+
+        </div>
+
+      </div>
+
+      <!-- 予算使用率 -->
+
+      <div id="est-progress">
+
+        <div class="track">
+
+          <div class="fill" id="est-fill"></div>
+
+        </div>
+
+        <div class="hint" id="est-ratio"></div>
+
+      </div>
+
+      <a href="#est-expenses">
+        費用内訳・保存へ ↓
       </a>
 
     </div>
 
-    <!-- 交通費計算 -->
 
-    <h3>交通費の計算（${people}人）</h3>
+    <!-- ==================================
+         交通費計算
+    =================================== -->
 
-    <p class="muted">
-      条件を変えると交通費が自動で更新されます。
-      金額は下の内訳で直接変更できます。
-    </p>
+    <div class="card">
 
-    <div class="grid3" style="margin-top:12px;">
+      <div class="section-title">
 
-      <div class="field">
+        <h2>交通費の計算</h2>
 
-        <label for="est-transport-mode">
-          交通手段
-        </label>
-
-        <select id="est-transport-mode">
-          <option value="train">電車</option>
-          <option value="shinkansen">新幹線</option>
-          <option value="car">車</option>
-          <option value="plane">飛行機</option>
-          <option value="bus">バス</option>
-          <option value="other">その他</option>
-        </select>
+        <span class="muted">
+          ${people}人分
+        </span>
 
       </div>
 
-      <!-- 片道・往復 -->
+      <div class="flow-note route-box">
 
-      <div class="field">
+        <strong>
+          ${escapeHtml(trip.departure || '未設定')}
+          →
+          ${escapeHtml(trip.destination || '未設定')}
+        </strong>
 
-        <label for="est-legs">行程</label>
+        <br>
 
-        <select id="est-legs">
-          <option value="2">往復</option>
-          <option value="1"
-            ${calc.legs === 1 ? 'selected' : ''}>
-            片道
-          </option>
-        </select>
+        <a
+          href="${mapsUrl}"
+          id="est-map-link"
+          target="_blank"
+          rel="noopener noreferrer">
+          Googleマップで経路を確認 ↗
+        </a>
 
       </div>
 
-      <!-- 公共交通機関 -->
+      <p class="hint">
+        交通手段や運賃を入力すると自動で計算します。
+        実際の運賃や移動距離は地図や公式情報で
+        確認してください。
+      </p>
 
-      <div class="field" id="est-fare-field">
+      <div class="grid3">
 
-        <label for="est-oneway-fare">
-          片道運賃（1人分・円）
+        <!-- 交通手段 -->
+
+        <div class="field">
+
+          <label for="est-transport-mode">
+            交通手段
+          </label>
+
+          <select id="est-transport-mode">
+
+            <option value="train">電車</option>
+
+            <option value="shinkansen">新幹線</option>
+
+            <option value="car">車</option>
+
+            <option value="plane">飛行機</option>
+
+            <option value="bus">バス</option>
+
+            <option value="other">その他</option>
+
+          </select>
+
+        </div>
+
+
+        <!-- 片道・往復 -->
+
+        <div class="field">
+
+          <label for="est-legs">
+            行程
+          </label>
+
+          <select id="est-legs">
+
+            <option value="2">往復</option>
+
+            <option
+              value="1"
+              ${calc.legs === 1 ? 'selected' : ''}>
+              片道
+            </option>
+
+          </select>
+
+        </div>
+
+
+        <!-- 公共交通機関の運賃 -->
+
+        <div class="field" id="est-fare-field">
+
+          <label for="est-oneway-fare">
+            片道運賃（1人分・円）
+          </label>
+
+          <input
+            type="text"
+            inputmode="numeric"
+            id="est-oneway-fare"
+            value="${Number(
+              calc.oneWayFare ??
+              trip.transport?.oneWayFare ??
+              0
+            ).toLocaleString('ja-JP')}"
+            oninput="formatMoneyInput(this)"
+          >
+
+        </div>
+
+
+        <!-- 車の移動距離 -->
+
+        <div class="field" id="est-distance-field">
+
+          <label for="est-distance">
+            片道の走行距離（km）
+          </label>
+
+          <input
+            type="number"
+            min="0.1"
+            step="0.1"
+            id="est-distance"
+            value="${escapeHtml(calc.distance || '')}"
+            placeholder="例）120"
+          >
+
+        </div>
+
+
+        <!-- 車の燃費 -->
+
+        <div class="field" id="est-economy-field">
+
+          <label for="est-economy">
+            燃費（km/L）
+          </label>
+
+          <input
+            type="number"
+            min="0.1"
+            step="0.1"
+            id="est-economy"
+            value="${escapeHtml(calc.economy ?? 15)}"
+          >
+
+        </div>
+
+
+        <!-- ガソリン単価 -->
+
+        <div class="field" id="est-gas-price-field">
+
+          <label for="est-gas-price">
+            ガソリン単価（円/L）
+          </label>
+
+          <input
+            type="number"
+            min="0"
+            step="1"
+            id="est-gas-price"
+            value="${escapeHtml(calc.gasPrice ?? 175)}"
+          >
+
+        </div>
+
+
+        <!-- 高速道路料金 -->
+
+        <div class="field" id="est-toll-field">
+
+          <label for="est-toll">
+            高速道路料金（円）
+          </label>
+
+          <input
+            type="text"
+            inputmode="numeric"
+            id="est-toll"
+            value="${Number(calc.toll || 0).toLocaleString('ja-JP')}"
+            oninput="formatMoneyInput(this)"
+          >
+
+        </div>
+
+
+        <!-- 駐車料金 -->
+
+        <div class="field" id="est-parking-field">
+
+          <label for="est-parking">
+            駐車料金（合計・円）
+          </label>
+
+          <input
+            type="text"
+            inputmode="numeric"
+            id="est-parking"
+            value="${Number(calc.parking || 0).toLocaleString('ja-JP')}"
+            oninput="formatMoneyInput(this)"
+          >
+
+        </div>
+
+      </div>
+
+
+      <!-- 交通費計算結果 -->
+
+      <div
+        class="result-box"
+        id="est-transport-help"
+        aria-live="polite">
+      </div>
+
+
+      <div class="actions">
+
+        <button
+          class="btn secondary sm"
+          id="btn-calc-transport">
+
+          計算結果を再反映
+
+        </button>
+
+      </div>
+
+
+      <!-- ==================================
+           交通手段別の料金比較
+      =================================== -->
+
+      <details>
+
+        <summary>
+          別の交通手段と料金を比較する
+        </summary>
+
+        <p class="hint">
+
+          現在の交通費を記録してから、
+          別の交通手段や運賃に変更すると
+          合計金額と1人当たりの差額を確認できます。
+
+          比較用の金額は画面を離れると消えます。
+
+        </p>
+
+        <div class="actions">
+
+          <button
+            class="btn secondary sm"
+            id="est-pin">
+
+            現在の交通費を記録
+
+          </button>
+
+          <button
+            class="btn secondary sm"
+            id="est-clear"
+            hidden>
+
+            比較を終了
+
+          </button>
+
+        </div>
+
+        <div
+          id="est-diff"
+          class="compare-result"
+          aria-live="polite">
+        </div>
+
+      </details>
+
+    </div>
+
+
+    <!-- ==================================
+         費用内訳
+    =================================== -->
+
+    <div class="card" id="est-expenses">
+
+      <div class="section-title">
+
+        <h2>費用内訳</h2>
+
+        <span class="muted">
+          旅行全体の合計金額
+        </span>
+
+      </div>
+
+
+      <!-- 宿泊費・食費自動計算 -->
+
+      <details>
+
+        <summary>
+          宿泊費・食費を自動計算する
+        </summary>
+
+        <div class="flow-note">
+
+          参加人数：${people}人
+
+          <br>
+
+          旅行日程：${schedule}
+
+        </div>
+
+        <p class="hint">
+
+          1人分の単価を入力すると、
+          参加人数と旅行日数から合計額を計算します。
+
+          入力した費目のみ反映されます。
+          保存されるのは計算後の合計金額です。
+
+        </p>
+
+        <div class="grid2">
+
+          <div class="field">
+
+            <label for="unit-lodging">
+              1人1泊の宿泊費（円）
+            </label>
+
+            <input
+              type="text"
+              inputmode="numeric"
+              id="unit-lodging"
+              maxlength="12"
+              placeholder="例）8000"
+            >
+
+          </div>
+
+          <div class="field">
+
+            <label for="unit-food">
+              1人1日の食費（円）
+            </label>
+
+            <input
+              type="text"
+              inputmode="numeric"
+              id="unit-food"
+              maxlength="12"
+              placeholder="例）3000"
+            >
+
+          </div>
+
+        </div>
+
+        <div
+          class="hint"
+          id="est-unit-preview"
+          aria-live="polite">
+        </div>
+
+        <button
+          class="btn secondary sm"
+          id="est-apply">
+
+          費用内訳に反映
+
+        </button>
+
+      </details>
+
+
+      <p class="hint">
+
+        交通費を直接変更した場合は、
+        計算条件を変更するまで入力額を優先します。
+
+        各費用は参加者全員分の合計金額を
+        入力してください。
+
+      </p>
+
+
+      <!-- 各費目の入力 -->
+
+      <div class="grid3">
+
+        ${fields}
+
+      </div>
+
+
+      <!-- 旅行予算 -->
+
+      <div
+        class="field"
+        style="margin-top:16px;max-width:360px;">
+
+        <label for="est-budget">
+
+          旅行全体の予算（円・任意）
+
         </label>
 
         <input
           type="text"
           inputmode="numeric"
-          id="est-oneway-fare"
-          value="${Number(
-            calc.oneWayFare ??
-            trip.transport?.oneWayFare ??
-            0
-          ).toLocaleString('ja-JP')}"
+          id="est-budget"
+          value="${budget.toLocaleString('ja-JP')}"
           oninput="formatMoneyInput(this)"
         >
 
       </div>
 
-      <!-- 車の移動距離 -->
 
-      <div class="field" id="est-distance-field">
+      <!-- 保存状態 -->
 
-        <label for="est-distance">
-          車の片道距離（km）
+      <div
+        id="est-status"
+        role="status"
+        class="hint">
+      </div>
+
+
+      <!-- 操作ボタン -->
+
+      <div class="actions">
+
+        <button
+          class="btn accent"
+          id="btn-save-estimate">
+
+          見積もりを保存
+
+        </button>
+
+        <button
+          class="btn secondary"
+          id="est-copy">
+
+          見積もりをコピー
+
+        </button>
+
+        <button
+          class="btn secondary sm"
+          id="est-undo">
+
+          変更を取り消す
+
+        </button>
+
+      </div>
+
+
+      <!-- コピー失敗時の手動コピー欄 -->
+
+      <div
+        class="field"
+        id="est-manual-copy"
+        hidden>
+
+        <label for="est-text">
+
+          以下の内容を選択してコピーしてください
+
         </label>
 
-        <input
-          type="number"
-          min="0.1"
-          step="0.1"
-          id="est-distance"
-          value="${escapeHtml(calc.distance ?? '')}"
-          placeholder="例）120"
-        >
-
-      </div>
-
-      <!-- 燃費 -->
-
-      <div class="field" id="est-economy-field">
-
-        <label for="est-economy">
-          車の燃費（km/L）
-        </label>
-
-        <input
-          type="number"
-          min="0.1"
-          step="0.1"
-          id="est-economy"
-          value="${escapeHtml(calc.economy ?? 15)}"
-        >
-
-      </div>
-
-      <!-- ガソリン単価 -->
-
-      <div class="field" id="est-gas-price-field">
-
-        <label for="est-gas-price">
-          ガソリン単価（円/L）
-        </label>
-
-        <input
-          type="number"
-          min="0"
-          step="1"
-          id="est-gas-price"
-          value="${escapeHtml(calc.gasPrice ?? 175)}"
-        >
-
-      </div>
-
-      <!-- 高速料金 -->
-
-      <div class="field" id="est-toll-field">
-
-        <label for="est-toll">
-          高速料金（行程全体・円）
-        </label>
-
-        <input
-          type="text"
-          inputmode="numeric"
-          id="est-toll"
-          value="${Number(calc.toll || 0).toLocaleString('ja-JP')}"
-          oninput="formatMoneyInput(this)"
-        >
-
-      </div>
-
-      <!-- 駐車料金 -->
-
-      <div class="field" id="est-parking-field">
-
-        <label for="est-parking">
-          駐車料金（合計・円）
-        </label>
-
-        <input
-          type="text"
-          inputmode="numeric"
-          id="est-parking"
-          value="${Number(calc.parking || 0).toLocaleString('ja-JP')}"
-          oninput="formatMoneyInput(this)"
-        >
+        <textarea id="est-text" readonly></textarea>
 
       </div>
 
     </div>
 
-    <!-- 再計算ボタン -->
 
-    <div class="btn-row" style="margin-top:12px;">
+    <!-- ==================================
+         見積もりと実費の比較
+    =================================== -->
 
-      <button
-        class="btn secondary sm"
-        id="btn-calc-transport">
-        計算結果を再反映
-      </button>
+    <section class="card">
 
-    </div>
+      <div class="section-title">
 
-    <!-- 計算結果 -->
+        <h2>見積もりと実費</h2>
 
-    <div
-      class="flow-note"
-      id="est-transport-help"
-      style="margin-top:12px;"
-      aria-live="polite">
-    </div>
+        <a href="expense.html?trip=${encodeURIComponent(trip.id)}">
 
-    <!-- 費用内訳 -->
+          実費記録へ →
 
-    <h3 style="margin-top:24px;">
-      費用内訳
-    </h3>
-
-    <p class="muted">
-      交通費を直接変更した後は、計算条件を変えるまで
-      入力額を優先します。
-      宿泊費などは合計金額を入力してください。
-    </p>
-
-    <div class="grid3" style="margin-top:12px;">
-      ${fields}
-    </div>
-
-    <!-- 旅行予算 -->
-
-    <div class="field"
-         style="margin-top:16px;max-width:360px;">
-
-      <label for="est-budget">
-        旅行全体の予算（円・任意）
-      </label>
-
-      <input
-        type="text"
-        inputmode="numeric"
-        id="est-budget"
-        value="${budget.toLocaleString('ja-JP')}"
-        oninput="formatMoneyInput(this)"
-      >
-
-    </div>
-
-    <!-- 合計金額 -->
-
-    <div class="kpi-row" style="margin-top:12px;">
-
-      <div class="kpi">
-
-        <div class="kpi-label">
-          総見積金額
-        </div>
-
-        <div class="kpi-value" id="est-total-preview">
-          ${yen(total)}
-        </div>
+        </a>
 
       </div>
 
-      <div class="kpi">
+      <p class="hint">
 
-        <div class="kpi-label">
-          一人当たり（${people}人）
-        </div>
+        記録済みの実費：${(trip.expenses || []).length}件
 
-        <div class="kpi-value" id="est-person-preview">
-          ${yen(total / people)}
-        </div>
+        <br>
 
-      </div>
+        ガソリン代・高速道路料金・駐車料金は交通費に、
+        お酒代は食費に含めて集計しています。
 
-      <div class="kpi">
+      </p>
 
-        <div class="kpi-label">
-          予算残額
-        </div>
+      <div id="est-comparison"></div>
 
-        <div class="kpi-value" id="est-budget-preview">
-          ${budget ? yen(budget - total) : '未設定'}
-        </div>
+      <p id="est-actual-budget"></p>
 
-      </div>
+    </section>
 
-    </div>
+  </div>
 
-    <!-- 保存ボタン -->
+  `;
 
-    <div class="btn-row" style="margin-top:16px;">
-
-      <button
-        class="btn accent"
-        id="btn-save-estimate">
-        見積もりを保存
-      </button>
-
-    </div>
-
-  </div>`;
 }
 
 
@@ -375,7 +959,29 @@ function bindEstimateTab(trip) {
 
   const $ = id => document.getElementById(id);
 
+  const people = Math.max(
+    1,
+    Number(trip.transport?.people) ||
+    (trip.members || []).length
+  );
+
   const modeSelect = $('est-transport-mode');
+
+  const amount = $('est-transport');
+
+  const legs = $('est-legs');
+
+  const help = $('est-transport-help');
+
+  const status = $('est-status');
+
+  const panel = $('estimate-panel');
+
+  const map = $('est-map-link');
+
+  const tollLabel = document.querySelector(
+    'label[for="est-toll"]'
+  );
 
   const carFieldIds = [
     'est-distance-field',
@@ -385,7 +991,8 @@ function bindEstimateTab(trip) {
     'est-parking-field'
   ];
 
-  // 保存済みの交通手段を復元
+
+  // 保存された交通手段を復元
   modeSelect.value =
     trip.transportCalc?.mode ||
     trip.transport?.method ||
@@ -395,70 +1002,342 @@ function bindEstimateTab(trip) {
     modeSelect.value = 'other';
   }
 
-  const people = Math.max(
-    1,
-    Number(trip.transport?.people) ||
-    (trip.members || []).length
+
+  // 実費を取得
+  const actual = expenseTotals(trip.expenses);
+
+  const actualTotal = Object.values(actual).reduce(
+    (a,b) => a + b,
+    0
   );
 
+
+  // 状態管理
   let automatic =
     trip.transportCalc?.automatic === true;
 
-  const help = $('est-transport-help');
-  const amount = $('est-transport');
-  const legs = $('est-legs');
+  let dirty = false;
 
-  const tollLabel = document.querySelector(
-    'label[for="est-toll"]'
-  );
+  let calcError = false;
 
-  const map = document.querySelector(
-    '#app a[href*="google.com/maps/dir"]'
-  );
+  let reference = null;
 
 
   /* =====================================================
-     合計金額・一人当たり・予算残額の更新
+     未保存状態の管理
+  ===================================================== */
+
+  function markDirty() {
+
+    dirty = true;
+
+    status.textContent =
+      '未保存の変更があります';
+
+    $('est-manual-copy').hidden = true;
+
+  }
+
+
+  panel.addEventListener('input', event => {
+
+    const field = event.target;
+
+    // 全角数字を半角数字に変換
+    if (
+      field.inputMode === 'numeric' &&
+      !event.isComposing &&
+      /[０-９]/.test(field.value)
+    ) {
+
+      field.value = field.value.normalize('NFKC');
+
+    }
+
+    markDirty();
+
+  }, true);
+
+
+  // 保存前の画面離脱を警告
+  window.onbeforeunload = event => {
+
+    if (dirty) {
+
+      event.preventDefault();
+
+      event.returnValue = '';
+
+    }
+
+  };
+
+
+  /* =====================================================
+     交通手段の比較機能
+  ===================================================== */
+
+  function direction() {
+
+    return legs.value === '1'
+      ? '片道'
+      : '往復';
+
+  }
+
+
+  $('est-pin').onclick = () => {
+
+    const name = automatic
+      ? modeSelect.selectedOptions[0].textContent.trim()
+        + '・' + direction()
+      : '現在の交通費';
+
+    reference = {
+
+      name: name,
+
+      cost: getNumberValue('est-transport')
+
+    };
+
+    $('est-clear').hidden = false;
+
+    updatePreview();
+
+    showToast('比較用の交通費を記録しました');
+
+  };
+
+
+  $('est-clear').onclick = () => {
+
+    reference = null;
+
+    $('est-clear').hidden = true;
+
+    updatePreview();
+
+  };
+
+
+  /* =====================================================
+     合計金額・予算・実費のリアルタイム更新
   ===================================================== */
 
   function updatePreview() {
 
     const total = ESTIMATE_CATEGORIES.reduce(
-      (sum, [key]) =>
+      (sum,[key]) =>
         sum + getNumberValue('est-' + key),
       0
     );
 
     const budget = getNumberValue('est-budget');
 
+
+    // 総見積金額
     $('est-total-preview').textContent =
       yen(total);
 
+
+    // 1人当たりの平均
     $('est-person-preview').textContent =
       yen(total / people);
 
-    const budgetPreview = $('est-budget-preview');
 
-    if (budget === 0) {
+    // 予算超過判定
+    const over = budget > 0 && total > budget;
 
-      budgetPreview.textContent = '未設定';
-      budgetPreview.style.color = '';
+    $('est-budget-preview').textContent =
+      budgetDifference(budget,total);
 
-    } else if (total > budget) {
+    $('est-budget-preview').classList.toggle(
+      'over',
+      over
+    );
 
-      budgetPreview.textContent =
-        yen(total - budget) + ' 超過';
 
-      budgetPreview.style.color = '#B5502F';
+    // 予算使用率
+    const percent = budget
+      ? total / budget * 100
+      : 0;
+
+    $('est-progress').classList.toggle(
+      'over',
+      over
+    );
+
+    $('est-fill').style.width =
+      Math.min(100,percent) + '%';
+
+
+    if (budget) {
+
+      $('est-ratio').textContent =
+        '予算 ' + yen(budget)
+        + ' の '
+        + percent.toFixed(1)
+        + '% を見積もり済み';
 
     } else {
 
-      budgetPreview.textContent =
-        yen(budget - total);
-
-      budgetPreview.style.color = '#3E7A5C';
+      $('est-ratio').textContent =
+        '費用内訳の下で旅行全体の予算を設定できます';
 
     }
+
+
+    // 実費比較表の作成
+    function createRow(name,plan,paid) {
+
+      const difference = plan - paid;
+
+      return `
+
+        <div class="line">
+
+          <span>
+            ${escapeHtml(name)}
+          </span>
+
+          <span>
+            ${yen(plan)}
+          </span>
+
+          <span>
+            ${yen(paid)}
+          </span>
+
+          <span class="${difference < 0 ? 'over' : ''}">
+
+            ${
+              difference < 0
+                ? yen(Math.abs(difference)) + '超過'
+                : yen(difference)
+            }
+
+          </span>
+
+        </div>
+
+      `;
+
+    }
+
+
+    $('est-comparison').innerHTML = `
+
+      <div class="line muted">
+
+        <span>費目</span>
+
+        <span>見積額</span>
+
+        <span>実費</span>
+
+        <span>残額</span>
+
+      </div>
+
+    ` +
+
+    ESTIMATE_CATEGORIES.map(([key,label]) => {
+
+      return createRow(
+        label,
+        getNumberValue('est-' + key),
+        actual[key]
+      );
+
+    }).join('')
+
+    + createRow('合計',total,actualTotal);
+
+
+    // 実費と旅行予算の比較
+    $('est-actual-budget').textContent = budget
+
+      ? '旅行予算に対する実費　'
+        + budgetDifference(budget,actualTotal)
+
+      : '現在の実費合計　' + yen(actualTotal);
+
+
+    $('est-actual-budget').classList.toggle(
+      'over',
+      budget > 0 && actualTotal > budget
+    );
+
+
+    // 入力金額のチェック
+    const invalid =
+      !Number.isSafeInteger(total) ||
+      !Number.isSafeInteger(budget);
+
+    $('btn-save-estimate').disabled =
+      invalid || calcError;
+
+    $('est-copy').disabled =
+      invalid || calcError;
+
+    $('est-pin').disabled =
+      invalid || calcError;
+
+    if (invalid) {
+
+      status.textContent =
+        '入力金額が大きすぎます。';
+
+    }
+
+
+    // 交通費比較結果
+    const diff = $('est-diff');
+
+    diff.textContent = '';
+
+    if (reference && !invalid && !calcError) {
+
+      const delta =
+        getNumberValue('est-transport')
+        - reference.cost;
+
+      if (delta === 0) {
+
+        diff.textContent =
+          reference.name
+          + '（'
+          + yen(reference.cost)
+          + '）と同額です。';
+
+        diff.style.color = '';
+
+      } else {
+
+        diff.textContent =
+          reference.name
+          + '（'
+          + yen(reference.cost)
+          + '）と比べて、合計で'
+          + yen(Math.abs(delta))
+          + '、1人平均で約'
+          + yen(Math.abs(delta) / people)
+          + (
+            delta < 0
+              ? '安くなります。'
+              : '高くなります。'
+          );
+
+        diff.style.color =
+          delta < 0
+            ? 'var(--good)'
+            : 'var(--danger)';
+
+      }
+
+    }
+
   }
 
 
@@ -480,7 +1359,8 @@ function bindEstimateTab(trip) {
 
     });
 
-    // Googleマップの移動手段を切り替える
+
+    // Googleマップの移動手段を変更
     if (map) {
 
       const url = new URL(map.href);
@@ -494,10 +1374,8 @@ function bindEstimateTab(trip) {
           'driving'
         );
 
-      }
-
-      if (
-        ['train', 'bus', 'shinkansen']
+      } else if (
+        ['train','bus','shinkansen']
         .includes(modeSelect.value)
       ) {
 
@@ -509,20 +1387,22 @@ function bindEstimateTab(trip) {
       }
 
       map.href = url.href;
+
     }
+
   }
 
 
   /* =====================================================
-     交通費計算
+     交通費の計算
   ===================================================== */
 
   function calculate() {
 
-    // 片道なら1、往復なら2
     const count = Number(legs.value);
 
-    // 電車・新幹線・飛行機・バスなど
+
+    // 電車・新幹線・飛行機・バス
     if (modeSelect.value !== 'car') {
 
       const fare = getNumberValue(
@@ -532,9 +1412,11 @@ function bindEstimateTab(trip) {
       if (!fare) {
 
         return {
+
           error:
             '片道運賃を入力してください。' +
-            '無料の場合は内訳の交通費に0を入力できます。'
+            '無料の場合は費用内訳の交通費に0を入力できます。'
+
         };
 
       }
@@ -542,6 +1424,7 @@ function bindEstimateTab(trip) {
       const cost = fare * count * people;
 
       return {
+
         cost: cost,
 
         detail:
@@ -551,12 +1434,13 @@ function bindEstimateTab(trip) {
           + '回 × '
           + people
           + '人'
+
       };
 
     }
 
 
-    // 車の場合の入力チェック
+    // 車の入力チェック
     for (const id of [
       'est-distance',
       'est-economy',
@@ -569,9 +1453,11 @@ function bindEstimateTab(trip) {
       ) {
 
         return {
+
           error:
-            '片道距離・燃費は0.1以上（小数第1位まで）、' +
+            '走行距離・燃費は0.1以上、' +
             'ガソリン単価は0以上の整数で入力してください。'
+
         };
 
       }
@@ -580,47 +1466,48 @@ function bindEstimateTab(trip) {
 
 
     // 車の交通費計算
-    const distance = Number(
-      $('est-distance').value
-    );
+    const distance =
+      Number($('est-distance').value);
 
-    const economy = Number(
-      $('est-economy').value
-    );
+    const economy =
+      Number($('est-economy').value);
 
-    const gasPrice = Number(
-      $('est-gas-price').value
-    );
+    const gasPrice =
+      Number($('est-gas-price').value);
 
-    const toll = getNumberValue('est-toll');
+    const toll =
+      getNumberValue('est-toll');
 
-    const parking = getNumberValue(
-      'est-parking'
-    );
+    const parking =
+      getNumberValue('est-parking');
+
 
     // 合計走行距離
     const km = distance * count;
+
 
     // ガソリン代
     const fuel = Math.ceil(
       km * gasPrice / economy
     );
 
-    // 車1台分の合計交通費
+
+    // 車1台の交通費
     const cost = fuel + toll + parking;
+
 
     return {
 
       cost: cost,
 
       detail:
-        '車1台（'
+        '走行距離 '
         + Number(km.toFixed(1))
-        + 'km） 燃料 '
+        + 'km ／ ガソリン代 '
         + yen(fuel)
-        + ' ＋ 高速 '
+        + ' ＋ 高速料金 '
         + yen(toll)
-        + ' ＋ 駐車 '
+        + ' ＋ 駐車料金 '
         + yen(parking)
 
     };
@@ -629,7 +1516,7 @@ function bindEstimateTab(trip) {
 
 
   /* =====================================================
-     計算結果のリアルタイム反映
+     交通費計算結果の反映
   ===================================================== */
 
   function refresh() {
@@ -652,33 +1539,51 @@ function bindEstimateTab(trip) {
 
     }
 
-    let status = '';
+    calcError = automatic && !!error;
 
-    if (applied) {
+    help.classList.toggle(
+      'error',
+      calcError
+    );
 
-      status = '反映中　';
 
-    } else if (automatic) {
+    if (error) {
 
-      status =
-        '未反映（内訳は前の金額です）　';
+      help.textContent = automatic
+
+        ? '未反映　' + error
+
+        : '費用内訳の交通費を使用中です。' + error;
 
     } else {
 
-      status = '内訳の金額を優先中　';
+      const message = applied
+        ? '自動計算結果'
+        : '計算例（現在は内訳の金額を優先）';
+
+      help.innerHTML = `
+
+        <strong>
+          ${message}
+        </strong>
+
+        <br>
+
+        ${escapeHtml(result.detail)}
+
+        <br>
+
+        <strong>
+
+          合計 ${yen(result.cost)}
+
+          ／ 1人平均 ${yen(result.cost / people)}
+
+        </strong>
+
+      `;
 
     }
-
-    help.textContent =
-      status +
-      (
-        error ||
-        result.detail + ' ＝ ' + yen(result.cost)
-      );
-
-    // 入力エラーがある場合は保存を防止
-    $('btn-save-estimate').disabled =
-      automatic && !!error;
 
     updatePreview();
 
@@ -686,6 +1591,8 @@ function bindEstimateTab(trip) {
 
 
   function recalculate() {
+
+    markDirty();
 
     automatic = true;
 
@@ -695,10 +1602,9 @@ function bindEstimateTab(trip) {
 
 
   /* =====================================================
-     入力イベント
+     交通手段変更イベント
   ===================================================== */
 
-  // 交通手段の変更
   modeSelect.onchange = () => {
 
     updateModeFields();
@@ -708,19 +1614,29 @@ function bindEstimateTab(trip) {
   };
 
 
-  // 高速料金のラベル変更
   function updateTollLabel() {
 
-    tollLabel.textContent =
-      legs.value === '1'
-        ? '片道の高速料金（円）'
-        : '往復の高速料金（円）';
+    tollLabel.textContent = legs.value === '1'
+
+      ? '片道の高速料金（円）'
+
+      : '往復の高速料金（円）';
 
   }
 
 
-  // 片道・往復の変更
   legs.onchange = () => {
+
+    if (
+      modeSelect.value === 'car' &&
+      getNumberValue('est-toll')
+    ) {
+
+      showToast(
+        '高速料金は選択した行程の合計額に調整してください'
+      );
+
+    }
 
     updateTollLabel();
 
@@ -729,12 +1645,11 @@ function bindEstimateTab(trip) {
   };
 
 
-  // 再計算ボタン
   $('btn-calc-transport').onclick =
     recalculate;
 
 
-  // 計算条件の変更時に自動計算
+  // 交通費の自動計算
   for (const id of [
     'oneway-fare',
     'distance',
@@ -752,7 +1667,7 @@ function bindEstimateTab(trip) {
   }
 
 
-  // 交通費を直接入力した場合
+  // 手入力の交通費を優先
   amount.addEventListener('input', () => {
 
     automatic = false;
@@ -762,7 +1677,7 @@ function bindEstimateTab(trip) {
   });
 
 
-  // 宿泊費や食費などの更新
+  // 各費目の変更
   for (const [key] of ESTIMATE_CATEGORIES) {
 
     if (key !== 'transport') {
@@ -777,11 +1692,264 @@ function bindEstimateTab(trip) {
   }
 
 
-  // 予算の更新
+  // 旅行予算の変更
   $('est-budget').addEventListener(
     'input',
     updatePreview
   );
+
+
+  /* =====================================================
+     宿泊費・食費の自動計算
+  ===================================================== */
+
+  function unitPreview() {
+
+    const days = tripDays(trip);
+
+    const edits = [];
+
+    const lines = [];
+
+    const targets = [
+
+      ['lodging','宿泊費',days - 1],
+
+      ['food','食費',days]
+
+    ];
+
+
+    for (const [key,label,n] of targets) {
+
+      const field = $('unit-' + key);
+
+      field.disabled = n <= 0;
+
+      if (n <= 0 || !field.value.trim()) {
+        continue;
+      }
+
+      const raw = field.value
+        .normalize('NFKC')
+        .replace(/,/g,'')
+        .trim();
+
+      const sum = Number(raw) * people * n;
+
+
+      if (
+        !/^\d+$/.test(raw) ||
+        !Number.isSafeInteger(sum)
+      ) {
+
+        $('est-unit-preview').textContent =
+          '単価は0以上の整数で入力してください。';
+
+        $('est-apply').disabled = true;
+
+        return [];
+
+      }
+
+
+      edits.push([key,sum]);
+
+
+      lines.push(
+
+        label
+        + '　'
+        + yen(Number(raw))
+        + ' × '
+        + people
+        + '人 × '
+        + n
+        + (key === 'food' ? '日' : '泊')
+        + ' ＝ '
+        + yen(sum)
+
+      );
+
+    }
+
+
+    $('est-apply').disabled =
+      !edits.length;
+
+
+    $('est-unit-preview').textContent =
+
+      lines.join(' ／ ')
+
+      || (
+
+        !days
+
+          ? '旅行日程を設定してください'
+
+          : days === 1
+
+            ? '日帰り旅行は食費のみ計算できます'
+
+            : '宿泊費は泊数、食費は旅行日数で計算します'
+
+      );
+
+
+    return edits;
+
+  }
+
+
+  $('unit-food').oninput = unitPreview;
+
+  $('unit-lodging').oninput = unitPreview;
+
+
+  $('est-apply').onclick = () => {
+
+    const edits = unitPreview();
+
+    if (!edits.length) return;
+
+    for (const [key,sum] of edits) {
+
+      $('est-' + key).value =
+        sum.toLocaleString('ja-JP');
+
+      $('unit-' + key).value = '';
+
+    }
+
+    unitPreview();
+
+    markDirty();
+
+    updatePreview();
+
+    showToast('費用内訳に反映しました');
+
+  };
+
+
+  /* =====================================================
+     見積もり共有用コピー機能
+  ===================================================== */
+
+  $('est-copy').onclick = async () => {
+
+    const lines = [
+
+      '【旅行費用の見積もり】',
+
+      trip.title + ' ｜ ' + people + '人',
+
+      trip.startDate + ' 〜 ' + trip.endDate,
+
+      trip.departure + ' → ' + trip.destination,
+
+      '',
+
+      '■ 費用内訳'
+
+    ];
+
+
+    for (const [key,label] of ESTIMATE_CATEGORIES) {
+
+      lines.push(
+
+        label
+        + '　'
+        + yen(getNumberValue('est-' + key))
+
+      );
+
+    }
+
+
+    lines.push(
+
+      '',
+
+      '■ 合計金額',
+
+      $('est-total-preview').textContent.trim(),
+
+      '1人平均　'
+        + $('est-person-preview').textContent.trim()
+
+    );
+
+
+    const limit = getNumberValue('est-budget');
+
+
+    if (limit) {
+
+      lines.push(
+
+        '',
+
+        '■ 旅行予算',
+
+        yen(limit),
+
+        $('est-budget-preview').textContent.trim()
+
+      );
+
+    }
+
+
+    const text = lines.join('\n');
+
+
+    try {
+
+      await navigator.clipboard.writeText(text);
+
+      showToast('見積もりをコピーしました');
+
+    } catch (error) {
+
+      // クリップボードが使用できない場合
+      $('est-manual-copy').hidden = false;
+
+      $('est-text').value = text;
+
+      $('est-text').select();
+
+      showToast('表示された文章をコピーしてください');
+
+    }
+
+  };
+
+
+  /* =====================================================
+     変更の取り消し
+  ===================================================== */
+
+  $('est-undo').onclick = () => {
+
+    if (
+      dirty &&
+      !confirm('未保存の入力を取り消しますか？')
+    ) {
+
+      return;
+
+    }
+
+    dirty = false;
+
+    renderTripPage();
+
+    showToast('変更を取り消しました');
+
+  };
 
 
   /* =====================================================
@@ -822,13 +1990,110 @@ function bindEstimateTab(trip) {
 
 
   /* =====================================================
-     見積もりの保存
+     他の参加者による更新の確認
   ===================================================== */
 
-  $('btn-save-estimate').onclick = () => {
+  function snapshot(t) {
 
-    trip.estimate = trip.estimate || {};
+    return JSON.stringify([
 
+      t.estimate,
+
+      t.estimateBudget,
+
+      t.transportCalc,
+
+      t.transport,
+
+      t.startDate,
+
+      t.endDate
+
+    ]);
+
+  }
+
+
+  const initial = snapshot(trip);
+
+
+  /* =====================================================
+     見積もりの保存処理
+  ===================================================== */
+
+  $('btn-save-estimate').onclick = async () => {
+
+    // 他の参加者による更新を確認
+    if (
+      currentTrip() !== trip ||
+      snapshot(trip) !== initial
+    ) {
+
+      status.textContent =
+        '旅行データが更新されました。' +
+        '見積もりをコピーしてから再読み込みしてください。';
+
+      return;
+
+    }
+
+
+    // 未反映の単価を確認
+    const pending = unitPreview();
+
+
+    if (
+
+      ['food','lodging'].some(
+        key => $('unit-' + key).value.trim()
+      )
+
+      && !pending.length
+
+    ) {
+
+      status.textContent =
+        '単価の入力を修正するか、空欄にしてください。';
+
+      return;
+
+    }
+
+
+    if (
+
+      pending.length &&
+
+      !confirm(
+        '宿泊費・食費の計算結果が未反映です。' +
+        '現在の費用内訳のまま保存しますか？'
+      )
+
+    ) {
+
+      return;
+
+    }
+
+
+    // 保存失敗時に元に戻すためのデータ
+    const before = [
+
+      trip.estimate,
+
+      trip.estimateBudget,
+
+      trip.transportCalc
+
+    ];
+
+
+    trip.estimate = {
+      ...(trip.estimate || {})
+    };
+
+
+    // 各費目を保存
     ESTIMATE_CATEGORIES.forEach(([key]) => {
 
       trip.estimate[key] =
@@ -836,15 +2101,71 @@ function bindEstimateTab(trip) {
 
     });
 
+
+    // 旅行予算を保存
     trip.estimateBudget =
       getNumberValue('est-budget');
 
+
+    // 交通費の計算条件を保存
     saveCalcInputs();
 
-    // common.jsの共通保存処理
-    rerenderPage();
 
-    showToast('見積もりを保存しました');
+    $('btn-save-estimate').disabled = true;
+
+    status.textContent = '保存しています…';
+
+
+    try {
+
+      // common.jsの共通保存処理
+      await saveState();
+
+
+      // 端末内への保存を確認
+      const stored = JSON.parse(
+        localStorage.getItem(STORAGE_KEY)
+      );
+
+      const saved = stored?.trips?.find(
+        t => t.id === trip.id
+      );
+
+
+      if (
+        !saved ||
+        snapshot(saved) !== snapshot(trip)
+      ) {
+
+        throw new Error('保存確認失敗');
+
+      }
+
+
+      dirty = false;
+
+      renderTripPage();
+
+      showToast('見積もりを保存しました');
+
+    } catch (error) {
+
+      // 保存に失敗した場合は元の状態に戻す
+      [
+        trip.estimate,
+        trip.estimateBudget,
+        trip.transportCalc
+      ] = before;
+
+      status.textContent =
+        '保存できませんでした。' +
+        '端末の空き容量とブラウザの保存設定を確認してください。';
+
+      $('btn-save-estimate').disabled = false;
+
+      console.error('見積もり保存エラー',error);
+
+    }
 
   };
 
@@ -857,13 +2178,15 @@ function bindEstimateTab(trip) {
 
   updateTollLabel();
 
+  unitPreview();
+
   refresh();
 
 }
 
 
 /* =========================================================
-   共通ページ初期化
+   common.jsの共通ページ初期化
 ========================================================= */
 
 initTripPage(
