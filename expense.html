@@ -189,7 +189,7 @@ let editingId = null;   // 編集中の実費ID（nullなら新規追加モー�
 function renderExpenseTab(trip){
   const editing = editingId ? trip.expenses.find(x=>x.id===editingId) : null;
   if(editingId && !editing) editingId = null;
-  const ev = editing || { category:'transport', actual:'', payer:'', date: todayStr(), memo:'' };   // フォームの初期値
+  const ev = editing || { category:'other', actual:'', payer:'', date: todayStr(), memo:'' };   // フォームの初期値
 
   const rows = trip.expenses.map(ex=>`
     <tr ${ex.id===editingId ? 'style="background:#FBF3EE;"' : ''}>
@@ -619,17 +619,66 @@ function pickBranch(rawLines){
   const fb = cands[0] ? cands[0].replace(/(店)\s*\S{1,2}$/, '$1') : null;      // 「…店 佑」のように行末に混ざった読み違いを落とす
   return { branch, fb };
 }
+// 店名として読める文字列か（読み間違いで意味のない文字列になったものを、メモに入れないため）
+function plausibleBranch(name){
+  if(!name) return false;
+  const t = String(name).trim();
+  if(!/店$/.test(t) || t.length > 20) return false;
+  if(/[^A-Za-z0-9\u3040-\u30ff\u4e00-\u9fff\s\-ー・&'.]/.test(t)) return false;        // 記号が混ざっているものは崩れている
+  if(/\d/.test(t.replace(/[0-9]+(?=丁目|号)/g, ''))) return false;                      // 数字が混ざっているものは崩れている
+  const body = t.replace(/店$/, '').replace(/\s+/g, '');
+  const hasKanji = /[\u4e00-\u9fff]/.test(body), hasLatin = /[A-Za-z]/.test(body), hasJp = /[\u3040-\u30ff\u4e00-\u9fff]/.test(body);
+  if(hasLatin && hasJp) return false;                                                 // 英字と日本語が混ざったもの（「Part 2 店」など）は崩れている
+  if(body.length >= 3) return !/^[\u3040-\u309f]+$/.test(body) || body.length >= 4;   // ひらがなだけの短い名前（「てる店」）は読み違いの可能性が高い
+  return body.length === 2 && hasKanji;                                              // 2文字は漢字を含むときだけ
+}
 // headLines: レシート上部だけを拡大して読み直した行（任意）。ブランド名（ロゴ）が見つかったときだけ使う
+// 意味の通る店名が得られなかったときは null（メモは空欄にする）
 function guessStore(rawLines, headLines){
   const body = pickBranch(rawLines);
   const head = headLines ? pickBranch(headLines) : { branch: null, fb: null };
   const brand = detectBrand(rawLines) || (headLines ? detectBrand(headLines) : null);
+  const ok = b => plausibleBranch(b) ? b : null;
   if(brand){
-    const branch = body.branch || head.branch;
+    const branch = ok(body.branch) || ok(head.branch);
     if(!branch) return brand;
     return branch.includes(brand) ? branch : brand + ' ' + branch;              // 例: バスキンロビンス アクアウォーク大垣店
   }
-  return body.branch || body.fb;
+  return ok(body.branch);
+}
+
+// 費目の推測: レシートの文字（キーワード）と、店のブランドから推測する。自信がなければ null（費目は変えない）
+const BRAND_CATEGORY = {
+  'バスキンロビンス':'food','TRIAL':'food','セブン-イレブン':'food','ファミリーマート':'food','ローソン':'food','ミニストップ':'food',
+  'デイリーヤマザキ':'food','マックスバリュ':'food','イトーヨーカドー':'food','スターバックス':'food','ドトール':'food','コメダ珈琲店':'food',
+  'サイゼリヤ':'food','ガスト':'food','くら寿司':'food','スシロー':'food','ケンタッキー':'food','モスバーガー':'food','ミスタードーナツ':'food',
+  'ENEOS':'fuel'
+};
+const CATEGORY_KEYWORDS = [
+  ['fuel',      /ガソリン|ハイオク|軽油|給油|レギュラー\s*\d+(?:\.\d+)?\s*[Lℓ]/],       // 「レギュラー」だけではアイスのサイズ（バスキン）と区別できないため、数量(L)つきのときだけ
+  ['highway',   /高速道路|ETC|NEXCO|料金所|通行料/],
+  ['parking',   /駐車|パーキング|コインパーキング|タイムズ|入庫|出庫/],
+  ['lodging',   /宿泊|ホテル|旅館|素泊|民宿|チェックイン|ご宿泊|HOTEL|Hotel/],
+  ['sightseeing', /入場料|入館|拝観|観覧|博物館|美術館|水族館|動物園|ロープウェイ|ロープウエイ|体験|ガイド|大人\s*\d|入園/],
+  ['souvenir',  /土産|みやげ|銘菓|名産|物産|特産/],
+  ['transport', /タクシー|乗車券|特急券|運賃|新幹線|乗車|バス\s*料金|電車|切符|きっぷ|ICOCA|Suica|PASMO/],
+  ['food',      /ラーメン|定食|丼|カフェ|コーヒー|珈琲|ドリンク|ランチ|ディナー|焼肉|焼鳥|寿司|うどん|そば|レストラン|食堂|居酒屋|弁当|サンド|おにぎり|アイス|ケーキ|パン|ご飯|唐揚|飲食|お食事|ソフトクリーム/]
+];
+function guessCategory(rawLines){
+  const lines = rawLines.map(cleanLine);
+  const text = lines.join('\n');
+  const brand = detectBrand(rawLines);
+  let scores = {};
+  CATEGORY_KEYWORDS.forEach(([k, re])=>{
+    const m = text.match(new RegExp(re.source, 'g'));
+    if(m) scores[k] = m.length;
+  });
+  const order = ['fuel','highway','parking','lodging','sightseeing','souvenir','transport','food'];
+  const strong = order.find(k=> scores[k] >= 1 && k !== 'food');         // 食費以外の特徴的なキーワードがあれば優先
+  if(strong) return strong;
+  if(brand && BRAND_CATEGORY[brand]) return BRAND_CATEGORY[brand];
+  if(scores.food >= 2) return 'food';
+  return null;
 }
 
 // 「全行表示」用: 金額・日付に関係しそうな行だけに絞る（住所・電話・領収証・軽減税率などは除外）
@@ -665,6 +714,7 @@ function analyzeLines(lines, ctx, lineSrc){
     amounts: extractAmountCandidates(lines, lineSrc),
     dates: extractDateCandidates(lines),
     store: guessStore(lines),
+    category: guessCategory(lines),
     lines
   };
 }
@@ -823,6 +873,7 @@ async function runReceiptOcrOffline(file, onStatus, ctx){
         const { data } = await worker.recognize(canvas);
         const head = (data.text || '').split('\n').map(l=>l.trim()).filter(Boolean);
         result.store = guessStore(lines, head);
+        result.category = guessCategory(lines.concat(head)) || result.category;
       }catch(e){ console.warn('店名の確認に失敗しました', e); }
     }
     return result;
@@ -1012,13 +1063,19 @@ function bindExpenseTab(trip){
       const hadMismatch = result.dates.some(c=> !c.inferred && c.wd === 'mismatch');
       if(explicitDate) document.getElementById('ex-date').value = explicitDate.value;
       else if(!editingNow) document.getElementById('ex-date').value = todayStr();
-      document.getElementById('ex-memo').value = result.store || 'OCRで読み取り（要確認）';
+      document.getElementById('ex-memo').value = result.store || '';       // 意味の通る店名が読み取れなかったときは、メモは空欄にする
+      // 費目: レシートの文字・店名から推測できたときだけ変える（できなければ今の費目のまま）
+      let catNote = '';
+      if(result.category && catSel){
+        const opt = [...catSel.options].find(o=> o.value === result.category);
+        if(opt){ catSel.value = result.category; catSel.dispatchEvent(new Event('change')); catNote = `費目は「${opt.textContent}」と推測しました（違う場合は変更してください）。`; }
+      }
       renderOcrCandidates(result);
-      statusEl.textContent = explicitDate
+      statusEl.textContent = (explicitDate
         ? '読み取り完了。一番有力な候補を入力しました。違う場合は下の候補から選んでください。'
         : (tied ? '読み取り完了。日付の候補が複数あり決められなかったため、支払日は読み込んだ日（今日）にしました。下の候補から選んでください。'
           : hadMismatch ? '読み取り完了。読み取った日付がレシートの曜日と合わなかったため、支払日は読み込んだ日（今日）にしました。下の候補を確認してください。'
-          : '読み取り完了。レシートから年つきの日付が見つからなかったため、支払日は読み込んだ日（今日）にしました。別の日付にする場合は下の候補から選んでください。');
+          : '読み取り完了。レシートから年つきの日付が見つからなかったため、支払日は読み込んだ日（今日）にしました。別の日付にする場合は下の候補から選んでください。')) + (catNote ? ' ' + catNote : '');
       showToast('レシートを読み取りました');
     }catch(err){
       console.error(err);
