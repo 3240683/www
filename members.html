@@ -22,17 +22,19 @@
 <script>
 
 /* =========================================================
-   members.html: 3.8 参加者管理画面
-   ・参加者の追加（名前 → 属性［一般／運転者］の2ステップ）
-   ・権限の列をクリックして 一般 ⇄ 運転者 を切り替え
+   members.html: 参加者管理画面 完全修正版
+
+   ・参加者の追加
+   ・一般／運転者の切り替え
    ・参加者の削除
    ・オーナー権限の譲渡
    ・端数調整の設定
-   ・オーナーのみ設定変更可能
 
-   ※ 属性は m.role に保存する（'運転者' または ''＝一般）。
-     common.js の「運転者以外で割り勘」は m.role !== '運転者' の人だけを
-     負担対象にするので、運転者は自動的に負担から外れる。
+   【権限管理】
+   ・オーナーのみ管理操作可能
+   ・一般参加者はオーナー譲渡不可
+   ・一般参加者はオーナー削除不可
+   ・操作実行時にも権限を再確認
 ========================================================= */
 
 const DRIVER_ROLE = '運転者';
@@ -63,18 +65,44 @@ function ensureMembersData(trip) {
    2. オーナー確認・属性の判定
 --------------------------------------------------------- */
 
+// 現在のログインユーザーがオーナーか確認
 function canManageMembers(trip) {
 
-  return isOwner(trip, state.currentUserId);
+  if (!trip || !Array.isArray(trip.members)) {
+    return false;
+  }
+
+  if (typeof currentMemberId !== 'function') {
+    console.error('currentMemberId() が見つかりません');
+    return false;
+  }
+
+  if (typeof isOwner !== 'function') {
+    console.error('isOwner() が見つかりません');
+    return false;
+  }
+
+  const myId = currentMemberId(trip);
+
+  if (!myId) {
+    return false;
+  }
+
+  // 共通処理のオーナー判定を利用
+  return isOwner(trip, myId) === true;
 
 }
 
+
+// 運転者かどうか
 function isDriver(member) {
 
   return member.role === DRIVER_ROLE;
 
 }
 
+
+// 保存処理
 function persist(trip) {
 
   if (typeof saveTrip === 'function') {
@@ -100,14 +128,13 @@ function renderMembersTab(trip) {
 
     const label = isDriver(m) ? '運転者' : '一般';
 
-    // 権限の列：オーナーはクリックで 一般 ⇄ 運転者 を切り替えられる
+    // 属性変更ボタン
     const roleCell = iAmOwner
       ? `
         <button
           class="btn ghost btn-toggle-role"
           data-id="${escapeHtml(m.id)}"
-          type="button"
-          title="クリックで 一般 ⇄ 運転者 を切り替え">
+          type="button">
           ${label} ⇄
         </button>
       `
@@ -118,6 +145,7 @@ function renderMembersTab(trip) {
 
         <td>
           ${escapeHtml(m.name)}
+
           ${
             m.owner
               ? '<span class="badge-owner">オーナー</span>'
@@ -214,11 +242,13 @@ function renderMembersTab(trip) {
       </div>
 
       <p class="muted" style="margin-top:8px;">
+
         ${
           iAmOwner
-            ? '「権限」の列をクリックすると、一般 ⇄ 運転者 を切り替えられます。運転者は、実費記録の「運転者以外で割り勘」で負担の対象から外れます。'
+            ? '「権限」の列をクリックすると、一般 ⇄ 運転者を切り替えられます。運転者は、実費記録の「運転者以外で割り勘」で負担の対象から外れます。'
             : '運転者は、実費記録の「運転者以外で割り勘」で負担の対象から外れます。'
         }
+
       </p>
 
       ${
@@ -230,9 +260,7 @@ function renderMembersTab(trip) {
                 class="btn secondary"
                 id="btn-add-member-demo"
                 type="button">
-
                 参加者を追加
-
               </button>
 
             </div>
@@ -288,19 +316,14 @@ function renderMembersTab(trip) {
             ${iAmOwner ? '' : 'disabled'}>
 
             <option value="1">1円（通常）</option>
-
             <option value="10">10円単位</option>
-
             <option value="100">100円単位</option>
-
             <option value="500">500円単位</option>
-
             <option value="1000">1000円単位</option>
 
           </select>
 
         </div>
-
 
         <div class="field">
 
@@ -311,28 +334,16 @@ function renderMembersTab(trip) {
           <select id="round-method"
             ${iAmOwner ? '' : 'disabled'}>
 
-            <option value="random">
-              ランダム
-            </option>
-
-            <option value="rotation">
-              持ち回り
-            </option>
-
-            <option value="owner">
-              管理者負担
-            </option>
-
-            <option value="payer_priority">
-              立替者優先
-            </option>
+            <option value="random">ランダム</option>
+            <option value="rotation">持ち回り</option>
+            <option value="owner">管理者負担</option>
+            <option value="payer_priority">立替者優先</option>
 
           </select>
 
         </div>
 
       </div>
-
 
       ${
         iAmOwner
@@ -343,9 +354,7 @@ function renderMembersTab(trip) {
                 class="btn accent"
                 id="btn-save-rounding"
                 type="button">
-
                 設定を保存
-
               </button>
 
             </div>
@@ -361,10 +370,16 @@ function renderMembersTab(trip) {
 
 
 /* ---------------------------------------------------------
-   4. 参加者の追加（名前 → 属性 の2ステップ）
+   4. 参加者の追加
 --------------------------------------------------------- */
 
 function openAddMemberModal(trip) {
+
+  // オーナー確認
+  if (!canManageMembers(trip)) {
+    showToast('参加者を追加できるのはオーナーのみです');
+    return;
+  }
 
   const root = document.getElementById('modal-root');
 
@@ -385,41 +400,56 @@ function openAddMemberModal(trip) {
   `;
 
   const bindOverlayClose = () => {
+
     document
       .getElementById('am-overlay')
       .addEventListener('click', e => {
+
         if (e.target.id === 'am-overlay') {
           close();
         }
+
       });
+
   };
 
 
-  /* ---- ステップ1：名前を入力 ---- */
+  /* ---- ステップ1：名前 ---- */
 
   function showNameStep(prefill) {
 
     root.innerHTML = shell(`
+
       <h2>参加者を追加</h2>
 
       <div class="field">
+
         <label for="am-name">
           参加者の名前
           <span style="color:var(--accent)">*</span>
         </label>
-        <input type="text" id="am-name" maxlength="30"
+
+        <input
+          type="text"
+          id="am-name"
+          maxlength="30"
           placeholder="例）田中 花子"
           value="${escapeHtml(prefill || '')}">
+
       </div>
 
       <div class="btn-row">
+
         <button class="btn accent" id="am-next" type="button">
           次へ
         </button>
+
         <button class="btn secondary" id="am-cancel" type="button">
           キャンセル
         </button>
+
       </div>
+
     `);
 
     bindOverlayClose();
@@ -427,6 +457,12 @@ function openAddMemberModal(trip) {
     const input = document.getElementById('am-name');
 
     const goNext = () => {
+
+      if (!canManageMembers(trip)) {
+        showToast('オーナーのみ操作できます');
+        close();
+        return;
+      }
 
       const name = input.value.trim();
 
@@ -445,13 +481,16 @@ function openAddMemberModal(trip) {
     };
 
     document.getElementById('am-next').onclick = goNext;
+
     document.getElementById('am-cancel').onclick = close;
 
     input.addEventListener('keydown', e => {
+
       if (e.key === 'Enter') {
         e.preventDefault();
         goNext();
       }
+
     });
 
     input.focus();
@@ -459,38 +498,49 @@ function openAddMemberModal(trip) {
   }
 
 
-  /* ---- ステップ2：属性を選ぶ（一般／運転者のどちらか一つ） ---- */
+  /* ---- ステップ2：属性 ---- */
 
   function showAttributeStep(name) {
 
     root.innerHTML = shell(`
+
       <h2>参加者を追加</h2>
 
       <div class="field">
+
         <label for="am-attr">
           ${escapeHtml(name)}さんの属性はなんですか？
         </label>
+
         <select id="am-attr">
           <option value="general">一般</option>
           <option value="driver">運転者</option>
         </select>
+
         <p class="muted" style="margin-top:6px;">
-          「運転者」を選ぶと、実費記録の「運転者以外で割り勘」で
+          「運転者」を選ぶと、実費記録の
+          「運転者以外で割り勘」で
           この人は負担の対象から外れます。
         </p>
+
       </div>
 
       <div class="btn-row">
+
         <button class="btn accent" id="am-save" type="button">
           追加
         </button>
+
         <button class="btn secondary" id="am-back" type="button">
           戻る
         </button>
+
         <button class="btn ghost" id="am-cancel" type="button">
           キャンセル
         </button>
+
       </div>
+
     `);
 
     bindOverlayClose();
@@ -505,6 +555,7 @@ function openAddMemberModal(trip) {
 
       if (!canManageMembers(trip)) {
         showToast('参加者を追加できるのはオーナーのみです');
+        close();
         return;
       }
 
@@ -517,10 +568,15 @@ function openAddMemberModal(trip) {
         document.getElementById('am-attr').value === 'driver';
 
       trip.members.push({
+
         id: uid('mem'),
+
         name,
+
         owner: false,
+
         role: driver ? DRIVER_ROLE : ''
+
       });
 
       persist(trip);
@@ -566,7 +622,6 @@ function bindMembersTab(trip) {
 
   /* ---------------------------------------
      端数調整設定の保存
-     オーナーのみ
   --------------------------------------- */
 
   const saveButton =
@@ -576,14 +631,12 @@ function bindMembersTab(trip) {
 
     saveButton.onclick = () => {
 
-      // 権限を再確認
       if (!canManageMembers(trip)) {
 
-        showToast(
-          '設定を変更できるのはオーナーのみです'
-        );
+        showToast('設定を変更できるのはオーナーのみです');
 
         rerenderPage();
+
         return;
 
       }
@@ -599,9 +652,7 @@ function bindMembersTab(trip) {
 
       rerenderPage();
 
-      showToast(
-        '端数調整の設定を保存しました'
-      );
+      showToast('端数調整の設定を保存しました');
 
     };
 
@@ -610,7 +661,6 @@ function bindMembersTab(trip) {
 
   /* ---------------------------------------
      参加者追加
-     オーナーのみ
   --------------------------------------- */
 
   const addButton =
@@ -622,9 +672,9 @@ function bindMembersTab(trip) {
 
       if (!canManageMembers(trip)) {
 
-        showToast(
-          '参加者を追加できるのはオーナーのみです'
-        );
+        showToast('参加者を追加できるのはオーナーのみです');
+
+        rerenderPage();
 
         return;
 
@@ -638,8 +688,7 @@ function bindMembersTab(trip) {
 
 
   /* ---------------------------------------
-     権限（属性）の切り替え： 一般 ⇄ 運転者
-     オーナーのみ
+     一般 ⇄ 運転者
   --------------------------------------- */
 
   document
@@ -650,9 +699,9 @@ function bindMembersTab(trip) {
 
         if (!canManageMembers(trip)) {
 
-          showToast(
-            '権限を変更できるのはオーナーのみです'
-          );
+          showToast('権限を変更できるのはオーナーのみです');
+
+          rerenderPage();
 
           return;
 
@@ -694,11 +743,12 @@ function bindMembersTab(trip) {
 
       el.onclick = () => {
 
+        // クリック時の権限確認
         if (!canManageMembers(trip)) {
 
-          showToast(
-            '権限の変更はオーナーのみ行えます'
-          );
+          showToast('オーナーのみ譲渡できます');
+
+          rerenderPage();
 
           return;
 
@@ -718,19 +768,40 @@ function bindMembersTab(trip) {
 
           () => {
 
+            // 確認後にも再度権限を確認
+            if (!canManageMembers(trip)) {
+
+              showToast('オーナーのみ譲渡できます');
+
+              rerenderPage();
+
+              return;
+
+            }
+
+            // 対象者がまだ存在するか再確認
+            const target = trip.members.find(
+              m => m.id === el.dataset.id
+            );
+
+            if (!target || target.owner) {
+              showToast('譲渡できる参加者が見つかりません');
+              return;
+            }
+
             // オーナーを一人だけにする
             trip.members.forEach(m => {
               m.owner = false;
             });
 
-            member.owner = true;
+            target.owner = true;
 
             persist(trip);
 
             rerenderPage();
 
             showToast(
-              `${member.name}さんにオーナー権限を譲渡しました`
+              `${target.name}さんにオーナー権限を譲渡しました`
             );
 
           },
@@ -759,9 +830,9 @@ function bindMembersTab(trip) {
 
         if (!canManageMembers(trip)) {
 
-          showToast(
-            '参加者を削除できるのはオーナーのみです'
-          );
+          showToast('参加者を削除できるのはオーナーのみです');
+
+          rerenderPage();
 
           return;
 
@@ -771,13 +842,39 @@ function bindMembersTab(trip) {
           m => m.id === el.dataset.id
         );
 
+        // オーナーは削除できない
         if (!member || member.owner) {
+
+          showToast('オーナーは削除できません');
+
           return;
+
         }
 
         if (!confirm(
           `${member.name}さんを削除しますか？`
         )) {
+          return;
+        }
+
+        // 削除確認後にも権限を確認
+        if (!canManageMembers(trip)) {
+
+          showToast('参加者を削除できるのはオーナーのみです');
+
+          rerenderPage();
+
+          return;
+
+        }
+
+        // オーナーの削除を再確認
+        const target = trip.members.find(
+          m => m.id === el.dataset.id
+        );
+
+        if (!target || target.owner) {
+          showToast('オーナーは削除できません');
           return;
         }
 
