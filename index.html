@@ -114,7 +114,7 @@ function renderTripList() {
         <div class="dates">${t.startDate || '?'} 〜 ${t.endDate || '?'}</div>
       </div>
       <div style="display:flex;align-items:center;gap:10px;">
-        <span class="status-pill ${st.done ? 'done' : ''}">${st.text}</span>
+                <span class="status-pill ${st.done ? 'done' : ''} ${st.text === '旅行中' ? 'ongoing' : ''}">${st.text}</span>
         <button class="icon-btn btn-edit-trip" data-id="${t.id}" title="編集">✎</button>
         <button class="icon-btn btn-delete-trip" data-id="${t.id}" title="削除">🗑</button>
       </div>
