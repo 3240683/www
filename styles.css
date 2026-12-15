@@ -1318,3 +1318,37 @@ button,
 .trip-card::after {
   transition: transform .25s ease, opacity .25s ease !important;
 }
+
+/* =====================================
+   ホバー時の透明化を完全に防止
+===================================== */
+
+/* すべてのボタン */
+button:hover,
+.btn:hover {
+  opacity: 1 !important;
+  filter: none !important;
+}
+
+/* カード類 */
+.card:hover,
+.trip-card:hover,
+.kpi:hover,
+.transfer-item:hover {
+  opacity: 1 !important;
+  filter: none !important;
+}
+
+/* タブ・リンク */
+a:hover,
+.tab-btn:hover,
+.icon-btn:hover {
+  opacity: 1 !important;
+  filter: none !important;
+}
+
+/* 旅行カードのスタンプだけ変化を残す */
+.trip-card:hover::after {
+  opacity: 1 !important;
+  transform: rotate(-3deg) scale(1.08) !important;
+}
