@@ -453,36 +453,44 @@ function extractAmountCandidates(rawLines, lineSrc){
     return e;
   };
   const lineTok = rawLines.map(r=> amountTokens(r));
-  let payIdx = -1, payVal = 0;
-  lineTok.forEach(({line, tokens}, li)=>{
-    if(!/預|り\s*[合食]\s*[計言訂]/.test(line) || /釣/.test(line)) return;
-    const big = tokens.reduce((m, t)=> t.value > m ? t.value : m, 0);
-    if(big >= 100 && big > payVal){ payVal = big; payIdx = li; }
-  });
-  if(payIdx >= 0){
-    let chg = 0;
-    lineTok.forEach(({line, tokens})=>{ if(/釣/.test(line) && !/預|り\s*[合食]\s*[計言訂]/.test(line)) tokens.forEach(t=>{ if(t.value < payVal && t.value > chg) chg = t.value; }); });
-    if(!chg) for(let k = payIdx + 1; k <= Math.min(lineTok.length - 1, payIdx + 2) && !chg; k++){
-      const { line, tokens } = lineTok[k];
-      if(/対象|税/.test(line)) continue;
-      const t = tokens.find(t=> t.hasYen && t.value < payVal);
-      if(t) chg = t.value;
-    }
-    if(chg){
-      const c = addDerived(payVal - chg, 14);
-      if(c){ arr.forEach(x=>{ if(x.value === payVal || x.value === chg) x.flag = true; }); }
-    }
-  }
-  if(lineTok.some(({line})=> /内\s*消\s*費|内\s*税/.test(line))){
-    let sum = 0, n = 0;
-    lineTok.forEach(({line, tokens})=>{
-      if(!/対\s*\S?\s*[象萌蒙]?|[0-9]\s*%/.test(line) || !/対/.test(line) || !tokens.length) return;
-      const t = tokens[tokens.length - 1];
-      if(t.value >= 1){ sum += t.value; n++; }
+  const PAYRE = /預|り\s*[合食]\s*[計言訂]/;
+  // 合計の行が、はっきり読めている場合（スコア10以上）は、導いた合計は使わない（誤読の行から別の金額を作ってしまうため）
+  const explicitTotal = arr.some(c=> c.tag === '合計' && c.score >= 10);
+  if(!explicitTotal){
+    let payIdx = -1, payVal = 0;
+    lineTok.forEach(({line, tokens}, li)=>{
+      if(!PAYRE.test(line) || /釣/.test(line)) return;
+      const big = tokens.reduce((m, t)=> t.value > m ? t.value : m, 0);
+      if(big >= 100 && big > payVal){ payVal = big; payIdx = li; }
     });
-    if(n >= 1 && sum >= 10){
-      const e = arr.find(x=> x.value === sum);
-      addDerived(sum, e ? 8 : (n >= 2 ? 20 : 12));
+    if(payIdx >= 0){
+      // お釣りは、お預りの行の近く（前後4行以内）にあり、商品コードや品名を含まない行だけを採用する（商品名が「釣」と誤読された行を除く）
+      let chg = 0;
+      for(let k = Math.max(0, payIdx - 4); k <= Math.min(lineTok.length - 1, payIdx + 4); k++){
+        const { line, tokens } = lineTok[k];
+        if(k === payIdx || !/釣/.test(line) || PAYRE.test(line)) continue;
+        if(/\d{2,3}-\d{3,4}/.test(line)) continue;
+        tokens.forEach(t=>{ if(t.hasYen && t.value < payVal && t.value > chg) chg = t.value; });
+      }
+      if(!chg) for(let k = payIdx + 1; k <= Math.min(lineTok.length - 1, payIdx + 2) && !chg; k++){
+        const { line, tokens } = lineTok[k];
+        if(/対象|税|\d{2,3}-\d{3,4}/.test(line)) continue;
+        const t = tokens.find(t=> t.hasYen && t.value < payVal);
+        if(t) chg = t.value;
+      }
+      if(chg && addDerived(payVal - chg, 14)) arr.forEach(x=>{ if(x.value === payVal || x.value === chg) x.flag = true; });
+    }
+    if(lineTok.some(({line})=> /内\s*消\s*費|内\s*税/.test(line))){
+      let sum = 0, n = 0;
+      lineTok.forEach(({line, tokens})=>{
+        if(!/対/.test(line) || !tokens.length) return;
+        const t = tokens[tokens.length - 1];
+        if(t.value >= 1){ sum += t.value; n++; }
+      });
+      if(n >= 1 && sum >= 10){
+        const e = arr.find(x=> x.value === sum);
+        addDerived(sum, e ? 8 : (n >= 2 ? 20 : 12));
+      }
     }
   }
 
@@ -601,7 +609,8 @@ function pickBranch(rawLines){
     .map(strip)
     .filter(l=> /[A-Za-z぀-ヿ一-鿿]{3,}/.test(l))
     .filter(l=> !/領収|レシート|ご利用|ありがとう|営業|開催|セール|ポイント|支払|クレジット|お客様|お問い合わせ|\d{4,}/.test(l))
-    .filter(l=> !/[都道府県].*[市区町村郡]|[市区町村郡].*\d+-\d+/.test(l));      // 住所らしい行は除外
+    .filter(l=> !/[都道府県].*[市区町村郡]|[市区町村郡].*\d+-\d+/.test(l))      // 住所らしい行は除外
+    .filter(l=> !/消費税|小計|合計|点数|内訳|対象|掛売|預り|お釣|税込|[¥\\]|\d{2,3}-\d{2,4}/.test(l));     // 金額・商品コードの行は店名にしない
   let branch = null;
   for(const l of cands){
     const tok = l.split(/\s+/).find(t=> /\S{2,}店$/.test(t));                  // 「みなとみらい店」のような語を優先
@@ -731,6 +740,10 @@ function getOcrWorker(){
   if(!ocrWorkerPromise){
     ocrWorkerPromise = Tesseract.createWorker('jpn+eng', 1, {
       logger: (m)=>{ if(ocrStatusHandler) ocrStatusHandler(m); }
+    }).then(async w=>{
+      // 読み方（ページ分割モード）を最初から明示する。指定しないと、作りたてのエンジンの初回だけ別の読み方になり、2回目以降と結果が変わることがあった
+      try{ await w.setParameters({ tessedit_pageseg_mode: '3' }); }catch(e){}
+      return w;
     }).catch(e=>{ ocrWorkerPromise = null; throw e; });
   }
   clearTimeout(ocrIdleTimer);
