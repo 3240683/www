@@ -480,6 +480,17 @@ function extractAmountCandidates(rawLines, lineSrc){
       }
       if(chg && addDerived(payVal - chg, 14)) arr.forEach(x=>{ if(x.value === payVal || x.value === chg) x.flag = true; });
     }
+    // ③ 外税のレシート: 「小計 ＋ 外税（消費税）＝ 合計」（例: 小計 ¥1,033 ＋ 外税計 ¥82 ＝ ¥1,115）
+    const subs = arr.filter(c=> c.tag === '小計' && c.score > 0);
+    if(subs.length){
+      let best3 = null;
+      lineTok.forEach(({line, tokens})=>{
+        if(!/外\s*税/.test(line) || /対象|タイショウ|タタ/.test(line) || !tokens.length) return;
+        const t = tokens[tokens.length - 1].value;
+        subs.forEach(sc=>{ const r = t / sc.value; if(r >= 0.05 && r <= 0.11 && (!best3 || sc.score > best3.sc.score)) best3 = { sc, t }; });
+      });
+      if(best3) addDerived(best3.sc.value + best3.t, 14);
+    }
     if(lineTok.some(({line})=> /内\s*消\s*費|内\s*税/.test(line))){
       let sum = 0, n = 0;
       lineTok.forEach(({line, tokens})=>{
@@ -847,7 +858,8 @@ async function runReceiptOcrOffline(file, onStatus, ctx){
     let lines = await pass(2400, 0);
     let src = lines.map(()=> 0);                       // どの読み取りパスで得た行か（同じ金額を2回読んだだけで「複数行」と数えないため）
     let result = analyzeLines(lines, ctx, src);
-    const weak = !result.dates.length || !result.amounts.length || result.amounts[0].score < 12;
+    // 「合計」の行が見つからず小計などが1位になっているときも、読み方を変えて再読み取りする（合計の行は大きな文字や印字のかすれで読み落としやすい）
+    const weak = !result.dates.length || !result.amounts.length || result.amounts[0].score < 12 || (result.amounts[0].label !== '合計' && result.amounts[0].score < 20);
     if(weak){
       // 2回目は読み方（ページ分割モード）を変える。写真に背景や紙の折れが写っていて、1回目で行の並びを取り違えたときに効く
       label = '精度を上げるため再読み取りしています…';
