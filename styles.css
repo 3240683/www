@@ -423,6 +423,19 @@
   letter-spacing: .02em;
 }
 
+/* 旅行中のマーク（旅行一覧）: 日程の期間内の旅行だけ、目立つ色と●印で表示する */
+.status-pill.ongoing {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.status-pill.ongoing::before {
+  content: '●';
+  font-size: 8px;
+  margin-right: 5px;
+  vertical-align: 1px;
+}
+
 /* タブの選択状態 */
 .tab-btn.active {
   background: var(--accent-soft);
